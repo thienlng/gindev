@@ -59,18 +59,18 @@ When the proxy is running:
 ### Anthropic Format (for Claude Code CLI)
 
 ```
-POST /v1/anthropic/messages  # Anthropic Messages API (translated)
-GET  /v1/anthropic/models    # List mapped models
-POST /v1/messages            # Alias for /v1/anthropic/messages
+POST /anthropic/v1/messages  # Anthropic Messages API (translated)
+GET  /anthropic/v1/models    # List mapped models
+POST /v1/messages            # Alias for /anthropic/v1/messages
 ```
 
 ### OpenAI Format (pass-through)
 
 ```
-POST /v1/openai/chat/completions  # OpenAI Chat Completions (pass-through)
-POST /v1/openai/completions       # Legacy completions
-GET  /v1/openai/models            # List provider models
-POST /v1/chat/completions         # Alias for /v1/openai/chat/completions
+POST /openai/v1/chat/completions  # OpenAI Chat Completions (pass-through)
+POST /openai/v1/completions       # Legacy completions (pass-through)
+GET  /openai/v1/models            # List provider models
+POST /v1/chat/completions         # Alias for /openai/v1/chat/completions
 ```
 
 ### Utility
@@ -87,8 +87,16 @@ GET  /ui      # Web UI
 Set the Anthropic base URL to point to GINDEV:
 
 ```bash
-export ANTHROPIC_BASE_URL=http://localhost:2712/v1/anthropic
+export ANTHROPIC_BASE_URL=http://localhost:2712/anthropic/v1
 claude
+```
+
+Or with curl:
+```bash
+curl http://localhost:2712/anthropic/v1/messages \
+  -H "Content-Type: application/json" \
+  -H "x-api-key: dummy" \
+  -d '{"model": "claude-sonnet-4-20250514", "messages": [{"role": "user", "content": "Hello"}], "max_tokens": 100}'
 ```
 
 ## Model Mapping

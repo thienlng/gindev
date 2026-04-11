@@ -230,8 +230,8 @@ app.get("/", async (c) => {
           contentDiv.textContent = 'Loading...';
 
           const url = endpoint === 'anthropic'
-            ? '/v1/anthropic/messages'
-            : '/v1/openai/chat/completions';
+            ? '/anthropic/v1/messages'
+            : '/openai/v1/chat/completions';
 
           let body;
           if (endpoint === 'anthropic') {
@@ -253,7 +253,10 @@ app.get("/", async (c) => {
           try {
             const response = await fetch(url, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: {
+                'Content-Type': 'application/json',
+                'x-api-key': 'dummy'
+              },
               body: JSON.stringify(body)
             });
 

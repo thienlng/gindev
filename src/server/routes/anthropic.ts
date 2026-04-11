@@ -81,7 +81,7 @@ app.post("/messages", async (c) => {
       const decoder = new TextDecoder();
       let buffer = "";
       let contentIndex = 0;
-      let currentBlockType: "text" | "tool_use" = "text";
+      let currentBlockType: "text" | "tool_use" | "thinking" = "text";
       const model = openaiRequest.model;
 
       // Send message start event
@@ -114,9 +114,32 @@ app.post("/messages", async (c) => {
                 const chunk = JSON.parse(data) as OpenAIStreamChunk;
                 const choice = chunk.choices[0];
 
-                if (choice?.delta?.content || choice?.delta?.reasoning_content || choice?.delta?.reasoning) {
-                  // Text content (handle content, reasoning_content, and reasoning)
-                  const textContent = choice.delta.content || choice.delta.reasoning_content || choice.delta.reasoning;
+                // Handle reasoning/thinking
+                const reasoningContent = choice?.delta?.reasoning || choice?.delta?.reasoning_content;
+                if (reasoningContent) {
+                  if (currentBlockType !== "thinking") {
+                    await stream.writeSSE({
+                      event: "content_block_start",
+                      data: JSON.stringify(createContentBlockStartEvent(contentIndex, "thinking")),
+                    });
+                    currentBlockType = "thinking";
+                  }
+
+                  await stream.writeSSE({
+                    event: "content_block_delta",
+                    data: JSON.stringify({
+                      type: "content_block_delta",
+                      index: contentIndex,
+                      delta: {
+                        type: "thinking_delta",
+                        thinking: reasoningContent,
+                      },
+                    }),
+                  });
+                }
+
+                // Handle text content
+                if (choice?.delta?.content) {
                   if (currentBlockType !== "text") {
                     await stream.writeSSE({
                       event: "content_block_start",
@@ -132,7 +155,7 @@ app.post("/messages", async (c) => {
                       index: contentIndex,
                       delta: {
                         type: "text_delta",
-                        text: textContent,
+                        text: choice.delta.content,
                       },
                     }),
                   });

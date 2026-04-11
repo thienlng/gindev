@@ -5,8 +5,9 @@ export interface AnthropicMessage {
 }
 
 export interface AnthropicContentBlock {
-  type: "text" | "tool_use" | "tool_result";
+  type: "text" | "tool_use" | "tool_result" | "thinking";
   text?: string;
+  thinking?: string;  // For thinking blocks
   id?: string;
   name?: string;
   input?: unknown;
@@ -55,9 +56,10 @@ export interface AnthropicStreamEvent {
   index?: number;
   content_block?: AnthropicContentBlock;
   delta?: {
-    type: "text_delta" | "input_json_delta";
+    type: "text_delta" | "input_json_delta" | "thinking_delta";
     text?: string;
     partial_json?: string;
+    thinking?: string;
     stop_reason?: "end_turn" | "max_tokens" | "stop_sequence" | "tool_use";
   };
   message?: AnthropicResponse;

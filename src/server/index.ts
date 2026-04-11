@@ -42,10 +42,10 @@ app.get("/status", async (c) => {
 
 // Mount route handlers
 app.route("/ui", uiRoutes);
-app.route("/v1/anthropic", anthropicRoutes);
-app.route("/v1/openai", openaiRoutes);
+app.route("/anthropic/v1", anthropicRoutes);
+app.route("/openai/v1", openaiRoutes);
 
-// Legacy aliases for convenience
+// Legacy aliases for convenience (v1 at root)
 app.route("/v1/messages", anthropicRoutes);
 app.route("/v1/chat/completions", openaiRoutes);
 
@@ -73,8 +73,8 @@ export async function startServer(port?: number): Promise<void> {
   }
 
   console.log(`\nEndpoints:`);
-  console.log(`  - http://localhost:${actualPort}/v1/anthropic/messages`);
-  console.log(`  - http://localhost:${actualPort}/v1/openai/chat/completions`);
+  console.log(`  - http://localhost:${actualPort}/anthropic/v1/messages`);
+  console.log(`  - http://localhost:${actualPort}/openai/v1/chat/completions`);
   console.log(`\nReady! Press Ctrl+C to stop.\n`);
 
   const { serve } = await import("@hono/node-server");

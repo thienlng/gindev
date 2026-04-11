@@ -25,12 +25,19 @@ function mapStopReason(finishReason?: string): "end_turn" | "max_tokens" | "tool
 function convertContent(choice: OpenAIChoice): AnthropicContentBlock[] {
   const blocks: AnthropicContentBlock[] = [];
 
-  // Add text content (check content, reasoning_content, and reasoning)
-  const textContent = choice.message?.content || choice.message?.reasoning_content || choice.message?.reasoning;
-  if (textContent) {
+  // Add thinking block if reasoning exists
+  if (choice.message?.reasoning || choice.message?.reasoning_content) {
+    blocks.push({
+      type: "thinking",
+      thinking: choice.message.reasoning || choice.message.reasoning_content,
+    });
+  }
+
+  // Add text content
+  if (choice.message?.content) {
     blocks.push({
       type: "text",
-      text: textContent,
+      text: choice.message.content,
     });
   }
 
@@ -165,7 +172,7 @@ export function createMessageStartEvent(model: string): AnthropicStreamEvent {
 // Create content block start event
 export function createContentBlockStartEvent(
   index: number,
-  type: "text" | "tool_use",
+  type: "text" | "tool_use" | "thinking",
   id?: string,
   name?: string
 ): AnthropicStreamEvent {
@@ -178,6 +185,16 @@ export function createContentBlockStartEvent(
         id: id || `toolu_${Math.random().toString(36).substring(2, 15)}`,
         name: name || "",
         input: {},
+      },
+    };
+  }
+  if (type === "thinking") {
+    return {
+      type: "content_block_start",
+      index: index,
+      content_block: {
+        type: "thinking",
+        thinking: "",
       },
     };
   }
