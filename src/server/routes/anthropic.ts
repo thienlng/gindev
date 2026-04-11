@@ -81,7 +81,7 @@ app.post("/messages", async (c) => {
       const decoder = new TextDecoder();
       let buffer = "";
       let contentIndex = 0;
-      let currentBlockType: "text" | "tool_use" | "thinking" = "text";
+      let currentBlockType: "text" | "tool_use" | "thinking" | null = null;
       const model = openaiRequest.model;
 
       // Send message start event
@@ -103,6 +103,13 @@ app.post("/messages", async (c) => {
             if (line.startsWith("data: ")) {
               const data = line.slice(6);
               if (data === "[DONE]") {
+                // Close current block if open
+                if (currentBlockType !== null) {
+                  await stream.writeSSE({
+                    event: "content_block_stop",
+                    data: JSON.stringify({ type: "content_block_stop", index: contentIndex }),
+                  });
+                }
                 await stream.writeSSE({
                   event: "message_stop",
                   data: "{}",
@@ -118,6 +125,14 @@ app.post("/messages", async (c) => {
                 const reasoningContent = choice?.delta?.reasoning || choice?.delta?.reasoning_content;
                 if (reasoningContent) {
                   if (currentBlockType !== "thinking") {
+                    // Close previous block if exists
+                    if (currentBlockType !== null) {
+                      await stream.writeSSE({
+                        event: "content_block_stop",
+                        data: JSON.stringify({ type: "content_block_stop", index: contentIndex }),
+                      });
+                      contentIndex++;
+                    }
                     await stream.writeSSE({
                       event: "content_block_start",
                       data: JSON.stringify(createContentBlockStartEvent(contentIndex, "thinking")),
@@ -141,6 +156,14 @@ app.post("/messages", async (c) => {
                 // Handle text content
                 if (choice?.delta?.content) {
                   if (currentBlockType !== "text") {
+                    // Close previous block if exists
+                    if (currentBlockType !== null) {
+                      await stream.writeSSE({
+                        event: "content_block_stop",
+                        data: JSON.stringify({ type: "content_block_stop", index: contentIndex }),
+                      });
+                      contentIndex++;
+                    }
                     await stream.writeSSE({
                       event: "content_block_start",
                       data: JSON.stringify(createContentBlockStartEvent(contentIndex, "text")),
@@ -165,6 +188,14 @@ app.post("/messages", async (c) => {
                   // Tool calls
                   for (const tc of choice.delta.tool_calls) {
                     if (currentBlockType !== "tool_use") {
+                      // Close previous block if exists
+                      if (currentBlockType !== null) {
+                        await stream.writeSSE({
+                          event: "content_block_stop",
+                          data: JSON.stringify({ type: "content_block_stop", index: contentIndex }),
+                        });
+                        contentIndex++;
+                      }
                       await stream.writeSSE({
                         event: "content_block_start",
                         data: JSON.stringify(
@@ -189,18 +220,21 @@ app.post("/messages", async (c) => {
                 }
 
                 if (choice?.finish_reason) {
-                  await stream.writeSSE({
-                    event: "content_block_stop",
-                    data: JSON.stringify({ type: "content_block_stop", index: contentIndex }),
-                  });
+                  // Close current block if open
+                  if (currentBlockType !== null) {
+                    await stream.writeSSE({
+                      event: "content_block_stop",
+                      data: JSON.stringify({ type: "content_block_stop", index: contentIndex }),
+                    });
+                  }
 
                   await stream.writeSSE({
                     event: "message_delta",
                     data: JSON.stringify({
                       type: "message_delta",
                       delta: {
-                        type: "text_delta",
-                        stop_reason: choice.finish_reason === "tool_calls" ? "tool_use" : "end_turn",
+                        stop_reason: choice.finish_reason === "tool_calls" ? "tool_use" :
+                                     choice.finish_reason === "length" ? "max_tokens" : "end_turn",
                       },
                       usage: {
                         output_tokens: 0,
