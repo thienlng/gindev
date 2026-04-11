@@ -55,12 +55,15 @@ function convertMessage(message: AnthropicMessage): OpenAIMessage[] {
   } else {
     // Handle array of content blocks
     const textBlocks: string[] = [];
+    const thinkingBlocks: string[] = [];
     const toolCalls: OpenAIToolCall[] = [];
     const toolResults: { id: string; content: string }[] = [];
 
     for (const block of message.content) {
       if (block.type === "text" && block.text) {
         textBlocks.push(block.text);
+      } else if (block.type === "thinking" && block.thinking) {
+        thinkingBlocks.push(block.thinking);
       } else if (block.type === "tool_use") {
         toolCalls.push({
           id: block.id || generateId(),
@@ -84,8 +87,18 @@ function convertMessage(message: AnthropicMessage): OpenAIMessage[] {
       content: textBlocks.join("\n") || null,
     };
 
+    // Add reasoning_content for thinking blocks (important for models like Kimi)
+    if (thinkingBlocks.length > 0) {
+      msg.reasoning_content = thinkingBlocks.join("\n");
+    }
+
     if (toolCalls.length > 0) {
       msg.tool_calls = toolCalls;
+      // For models like Kimi that require reasoning_content when thinking is enabled
+      // Add empty string if no thinking blocks were present
+      if (!msg.reasoning_content) {
+        msg.reasoning_content = "";
+      }
     }
 
     if (message.role === "user" && toolResults.length > 0) {
