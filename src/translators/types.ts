@@ -70,7 +70,8 @@ export interface AnthropicStreamEvent {
 export interface OpenAIMessage {
   role: "system" | "user" | "assistant" | "tool";
   content?: string | null;
-  reasoning_content?: string;  // For models like DeepSeek, GLM that output reasoning
+  reasoning_content?: string;  // For models like DeepSeek
+  reasoning?: string;  // For models like GLM, Kimi
   tool_calls?: OpenAIToolCall[];
   tool_call_id?: string;
   name?: string;
@@ -114,6 +115,7 @@ export interface OpenAIChoice {
     role?: string;
     content?: string;
     reasoning_content?: string;  // For streaming reasoning
+    reasoning?: string;  // For GLM/Kimi streaming reasoning
     tool_calls?: OpenAIToolCall[];
   };
   finish_reason?: "stop" | "length" | "tool_calls" | null;

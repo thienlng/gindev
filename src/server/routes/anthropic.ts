@@ -114,9 +114,9 @@ app.post("/messages", async (c) => {
                 const chunk = JSON.parse(data) as OpenAIStreamChunk;
                 const choice = chunk.choices[0];
 
-                if (choice?.delta?.content || choice?.delta?.reasoning_content) {
-                  // Text content (handle both content and reasoning_content)
-                  const textContent = choice.delta.content || choice.delta.reasoning_content;
+                if (choice?.delta?.content || choice?.delta?.reasoning_content || choice?.delta?.reasoning) {
+                  // Text content (handle content, reasoning_content, and reasoning)
+                  const textContent = choice.delta.content || choice.delta.reasoning_content || choice.delta.reasoning;
                   if (currentBlockType !== "text") {
                     await stream.writeSSE({
                       event: "content_block_start",

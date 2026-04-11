@@ -25,8 +25,8 @@ function mapStopReason(finishReason?: string): "end_turn" | "max_tokens" | "tool
 function convertContent(choice: OpenAIChoice): AnthropicContentBlock[] {
   const blocks: AnthropicContentBlock[] = [];
 
-  // Add text content (check both content and reasoning_content)
-  const textContent = choice.message?.content || choice.message?.reasoning_content;
+  // Add text content (check content, reasoning_content, and reasoning)
+  const textContent = choice.message?.content || choice.message?.reasoning_content || choice.message?.reasoning;
   if (textContent) {
     blocks.push({
       type: "text",
