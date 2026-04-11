@@ -83,6 +83,7 @@ app.post("/messages", async (c) => {
       let contentIndex = 0;
       let currentBlockType: "text" | "tool_use" | "thinking" | null = null;
       let messageStopSent = false;
+      let currentBlockClosed = false;
       const model = openaiRequest.model;
 
       // Send message start event
@@ -104,13 +105,13 @@ app.post("/messages", async (c) => {
             if (line.startsWith("data: ")) {
               const data = line.slice(6);
               if (data === "[DONE]") {
-                // Close current block if open
-                if (currentBlockType !== null) {
+                // Close current block if open and not already closed
+                if (currentBlockType !== null && !currentBlockClosed) {
                   await stream.writeSSE({
                     event: "content_block_stop",
                     data: JSON.stringify({ type: "content_block_stop", index: contentIndex }),
                   });
-                  currentBlockType = null;
+                  currentBlockClosed = true;
                 }
                 // Send message_stop only if not already sent
                 if (!messageStopSent) {
@@ -131,8 +132,8 @@ app.post("/messages", async (c) => {
                 const reasoningContent = choice?.delta?.reasoning || choice?.delta?.reasoning_content;
                 if (reasoningContent) {
                   if (currentBlockType !== "thinking") {
-                    // Close previous block if exists
-                    if (currentBlockType !== null) {
+                    // Close previous block if exists and not already closed
+                    if (currentBlockType !== null && !currentBlockClosed) {
                       await stream.writeSSE({
                         event: "content_block_stop",
                         data: JSON.stringify({ type: "content_block_stop", index: contentIndex }),
@@ -144,6 +145,7 @@ app.post("/messages", async (c) => {
                       data: JSON.stringify(createContentBlockStartEvent(contentIndex, "thinking")),
                     });
                     currentBlockType = "thinking";
+                    currentBlockClosed = false;
                   }
 
                   await stream.writeSSE({
@@ -162,8 +164,8 @@ app.post("/messages", async (c) => {
                 // Handle text content
                 if (choice?.delta?.content) {
                   if (currentBlockType !== "text") {
-                    // Close previous block if exists
-                    if (currentBlockType !== null) {
+                    // Close previous block if exists and not already closed
+                    if (currentBlockType !== null && !currentBlockClosed) {
                       await stream.writeSSE({
                         event: "content_block_stop",
                         data: JSON.stringify({ type: "content_block_stop", index: contentIndex }),
@@ -175,6 +177,7 @@ app.post("/messages", async (c) => {
                       data: JSON.stringify(createContentBlockStartEvent(contentIndex, "text")),
                     });
                     currentBlockType = "text";
+                    currentBlockClosed = false;
                   }
 
                   await stream.writeSSE({
@@ -194,8 +197,8 @@ app.post("/messages", async (c) => {
                   // Tool calls
                   for (const tc of choice.delta.tool_calls) {
                     if (currentBlockType !== "tool_use") {
-                      // Close previous block if exists
-                      if (currentBlockType !== null) {
+                      // Close previous block if exists and not already closed
+                      if (currentBlockType !== null && !currentBlockClosed) {
                         await stream.writeSSE({
                           event: "content_block_stop",
                           data: JSON.stringify({ type: "content_block_stop", index: contentIndex }),
@@ -209,6 +212,7 @@ app.post("/messages", async (c) => {
                         ),
                       });
                       currentBlockType = "tool_use";
+                      currentBlockClosed = false;
                     }
 
                     await stream.writeSSE({
@@ -226,13 +230,13 @@ app.post("/messages", async (c) => {
                 }
 
                 if (choice?.finish_reason) {
-                  // Close current block if open
-                  if (currentBlockType !== null) {
+                  // Close current block if open and not already closed
+                  if (currentBlockType !== null && !currentBlockClosed) {
                     await stream.writeSSE({
                       event: "content_block_stop",
                       data: JSON.stringify({ type: "content_block_stop", index: contentIndex }),
                     });
-                    currentBlockType = null;
+                    currentBlockClosed = true;
                   }
 
                   // Send message_delta with stop_reason (only once)
@@ -262,7 +266,7 @@ app.post("/messages", async (c) => {
 
         // Final message_stop if stream ended without finish_reason
         if (!messageStopSent) {
-          if (currentBlockType !== null) {
+          if (currentBlockType !== null && !currentBlockClosed) {
             await stream.writeSSE({
               event: "content_block_stop",
               data: JSON.stringify({ type: "content_block_stop", index: contentIndex }),
