@@ -2,6 +2,22 @@
 
 GINDEV is an LLM API proxy that translates between Anthropic and OpenAI formats, deployed in this folder.
 
+## Reference Implementation
+
+When struggling with Anthropic compatible implementation, refer to:
+**https://github.com/1rgs/claude-code-proxy/tree/main**
+
+This Python implementation handles:
+- Streaming event sequence (message_start → content_block_start → content_block_delta → content_block_stop → message_delta → message_stop)
+- Tool calling translation (Anthropic tool_use ↔ OpenAI tool_calls)
+- Thinking/reasoning blocks handling
+- Proper SSE event format with `event:` and `data:` lines
+
+Key patterns to borrow:
+- `has_sent_stop_reason` flag to prevent duplicate message_stop
+- `text_block_closed` flag to prevent double-closing content blocks
+- Tool call streaming with `input_json_delta` type
+
 ## Running the Proxy
 
 ```bash
