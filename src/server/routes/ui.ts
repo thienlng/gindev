@@ -203,11 +203,15 @@ app.get("/", async (c) => {
 
           <div class="form-group">
             <label>Model</label>
-            <select id="test-model">
-              <option value="claude-sonnet-4-20250514">claude-sonnet</option>
-              <option value="claude-haiku-3-5-20241022">claude-haiku</option>
-              <option value="claude-opus-4-20250514">claude-opus</option>
-            </select>
+            <div class="form-row">
+              <select id="test-model-preset" onchange="updateModelFromPreset()">
+                <option value="">Custom (type below)</option>
+                <option value="claude-sonnet-4-20250514">claude-sonnet</option>
+                <option value="claude-haiku-3-5-20241022">claude-haiku</option>
+                <option value="claude-opus-4-20250514">claude-opus</option>
+              </select>
+              <input type="text" id="test-model" placeholder="e.g., claude-sonnet-4-20250514" value="claude-sonnet-4-20250514">
+            </div>
           </div>
           <div class="form-group">
             <label>Message</label>
@@ -247,6 +251,14 @@ app.get("/", async (c) => {
           endpoint = type;
           document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
           document.querySelector('.tab:nth-child(' + (type === 'anthropic' ? 1 : 2) + ')').classList.add('active');
+        }
+
+        function updateModelFromPreset() {
+          const preset = document.getElementById('test-model-preset').value;
+          const modelInput = document.getElementById('test-model');
+          if (preset) {
+            modelInput.value = preset;
+          }
         }
 
         async function useProfile(name) {
