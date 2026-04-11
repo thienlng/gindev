@@ -75,8 +75,18 @@ export async function startServer(port?: number): Promise<void> {
   console.log(`\nEndpoints:`);
   console.log(`  - http://localhost:${actualPort}/v1/anthropic/messages`);
   console.log(`  - http://localhost:${actualPort}/v1/openai/chat/completions`);
-  console.log(`\nReady!\n`);
+  console.log(`\nReady! Press Ctrl+C to stop.\n`);
 
   const { serve } = await import("@hono/node-server");
-  serve({ fetch: app.fetch, port: actualPort });
+  const server = serve({ fetch: app.fetch, port: actualPort });
+
+  // Handle shutdown signals
+  const shutdown = () => {
+    console.log("\nShutting down...");
+    server.close();
+    process.exit(0);
+  };
+
+  process.on("SIGINT", shutdown);  // Ctrl+C
+  process.on("SIGTERM", shutdown); // kill command
 }
