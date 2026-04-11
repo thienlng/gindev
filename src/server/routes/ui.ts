@@ -78,16 +78,11 @@ app.get("/", async (c) => {
         .form-row { display: flex; gap: 10px; }
         .form-row .form-group { flex: 1; }
 
-        .models-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
-        .model-item { background: #f8f9fa; padding: 10px; border-radius: 4px; }
-        .model-label { font-weight: bold; color: #666; }
-
         code { background: #f0f0f0; padding: 2px 6px; border-radius: 3px; }
         pre { background: #f0f0f0; padding: 15px; border-radius: 8px; overflow-x: auto; white-space: pre-wrap; }
 
         .test-response { margin-top: 15px; }
         .response-header { font-weight: bold; margin-bottom: 10px; }
-        .loading { color: #666; }
 
         .tabs { display: flex; gap: 10px; margin-bottom: 15px; }
         .tab {
@@ -114,10 +109,6 @@ app.get("/", async (c) => {
             <div class="status-value ${config.activeProfile ? 'active' : 'inactive'}">
               ${config.activeProfile || 'None'}
             </div>
-          </div>
-          <div class="status-item">
-            <div class="status-label">Logging</div>
-            <div class="status-value">${config.logging ? 'Enabled' : 'Disabled'}</div>
           </div>
         </div>
       </div>
@@ -172,29 +163,6 @@ app.get("/", async (c) => {
 
       ${config.activeProfile ? html`
         <div class="card">
-          <h2>Model Mappings (${config.activeProfile})</h2>
-          <div id="model-mappings"></div>
-          <form action="/ui/models" method="POST">
-            <input type="hidden" name="profile" value="${config.activeProfile}">
-            <div class="form-row">
-              <div class="form-group">
-                <label>Claude Model</label>
-                <select name="claude">
-                  <option value="haiku">haiku</option>
-                  <option value="sonnet">sonnet</option>
-                  <option value="opus">opus</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label>Provider Model</label>
-                <input type="text" name="provider" placeholder="e.g., moonshotai/kimi-k2" required>
-              </div>
-            </div>
-            <button type="submit" class="btn btn-primary">Add Mapping</button>
-          </form>
-        </div>
-
-        <div class="card">
           <h2>Test API</h2>
           <div class="tabs">
             <div class="tab active" onclick="setEndpoint('anthropic')">Anthropic</div>
@@ -203,15 +171,7 @@ app.get("/", async (c) => {
 
           <div class="form-group">
             <label>Model</label>
-            <div class="form-row">
-              <select id="test-model-preset" onchange="updateModelFromPreset()">
-                <option value="">Custom (type below)</option>
-                <option value="claude-sonnet-4-20250514">claude-sonnet</option>
-                <option value="claude-haiku-3-5-20241022">claude-haiku</option>
-                <option value="claude-opus-4-20250514">claude-opus</option>
-              </select>
-              <input type="text" id="test-model" placeholder="e.g., claude-sonnet-4-20250514" value="claude-sonnet-4-20250514">
-            </div>
+            <input type="text" id="test-model" placeholder="e.g., claude-sonnet-4-20250514 or kimi-k2.5" value="claude-sonnet-4-20250514">
           </div>
           <div class="form-group">
             <label>Message</label>
@@ -253,31 +213,9 @@ app.get("/", async (c) => {
           document.querySelector('.tab:nth-child(' + (type === 'anthropic' ? 1 : 2) + ')').classList.add('active');
         }
 
-        function updateModelFromPreset() {
-          const preset = document.getElementById('test-model-preset').value;
-          const modelInput = document.getElementById('test-model');
-          if (preset) {
-            modelInput.value = preset;
-          }
-        }
-
         async function useProfile(name) {
           await fetch('/ui/profile/' + name + '/use', { method: 'POST' });
           location.reload();
-        }
-
-        async function showModels(name) {
-          const profile = await fetch('/ui/profile/' + name).then(r => r.json());
-          const div = document.getElementById('model-mappings') || document.createElement('div');
-          if (profile.models) {
-            div.innerHTML = '<div class="models-grid">' +
-              (profile.models.haiku ? '<div class="model-item"><div class="model-label">haiku</div><code>' + profile.models.haiku + '</code></div>' : '') +
-              (profile.models.sonnet ? '<div class="model-item"><div class="model-label">sonnet</div><code>' + profile.models.sonnet + '</code></div>' : '') +
-              (profile.models.opus ? '<div class="model-item"><div class="model-label">opus</div><code>' + profile.models.opus + '</code></div>' : '') +
-            '</div>';
-          } else {
-            div.innerHTML = '<p>No model mappings configured.</p>';
-          }
         }
 
         async function sendTest() {
@@ -343,9 +281,6 @@ app.get("/", async (c) => {
             contentDiv.textContent = 'Error: ' + error.message;
           }
         }
-
-        // Load active profile models on page load
-        ${config.activeProfile ? html`showModels('${config.activeProfile}');` : ''}
       </script>
     </body>
     </html>
@@ -387,23 +322,6 @@ app.post("/provider", async (c) => {
   const config = await loadConfig();
   if (!config.activeProfile) {
     await setActiveProfile(name);
-  }
-
-  return c.redirect("/ui");
-});
-
-// Add model mapping
-app.post("/models", async (c) => {
-  const body = await c.req.formData();
-  const profileName = body.get("profile") as string;
-  const claudeModel = body.get("claude") as string;
-  const providerModel = body.get("provider") as string;
-
-  const profile = await getProfile(profileName);
-  if (profile) {
-    profile.models = profile.models || {};
-    profile.models[claudeModel as keyof typeof profile.models] = providerModel;
-    await saveProfile(profile);
   }
 
   return c.redirect("/ui");

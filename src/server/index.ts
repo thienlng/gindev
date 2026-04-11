@@ -36,7 +36,6 @@ app.get("/status", async (c) => {
       name: profile.name,
       type: profile.type,
       baseUrl: profile.baseUrl,
-      models: profile.models,
     } : null,
   });
 });

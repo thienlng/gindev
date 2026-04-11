@@ -6,12 +6,6 @@ export interface ProviderProfile {
   type: ProviderType;
   baseUrl: string;
   apiKey: string;
-  models?: {
-    haiku?: string;
-    sonnet?: string;
-    opus?: string;
-  };
-  defaultModel?: string;
   headers?: Record<string, string>;
 }
 

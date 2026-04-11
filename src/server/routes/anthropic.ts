@@ -46,7 +46,7 @@ app.post("/messages", async (c) => {
       type: "error",
       error: {
         type: "configuration_error",
-        message: "No active provider profile configured. Run 'gindev provider use <name>' first.",
+        message: "No active provider profile configured. Configure one in Web UI.",
       },
     });
   }
@@ -55,7 +55,7 @@ app.post("/messages", async (c) => {
   const stream = anthropicRequest.stream ?? false;
 
   // Translate request
-  const openaiRequest = anthropicToOpenAI(anthropicRequest, profile);
+  const openaiRequest = anthropicToOpenAI(anthropicRequest);
 
   // Forward to provider
   const response = await forwardToProvider(profile, openaiRequest, stream);
@@ -202,16 +202,13 @@ app.post("/messages", async (c) => {
     });
   } else {
     // Non-streaming response
-    const rawResponse = await response.json();
-    console.log("Raw OpenAI response:", JSON.stringify(rawResponse, null, 2));
-    const openaiResponse = rawResponse as OpenAIResponse;
+    const openaiResponse = await response.json() as OpenAIResponse;
     const anthropicResponse = openaiToAnthropic(openaiResponse);
-    console.log("Translated Anthropic response:", JSON.stringify(anthropicResponse, null, 2));
     return c.json(anthropicResponse);
   }
 });
 
-// Models endpoint (returns mapped models)
+// Models endpoint - returns info
 app.get("/models", async (c) => {
   const profile = await getActiveProfile();
 
@@ -220,22 +217,11 @@ app.get("/models", async (c) => {
     return c.json({ error: "No active profile" });
   }
 
-  const models = [];
-  if (profile.models?.haiku) {
-    models.push({ id: "claude-haiku", name: profile.models.haiku });
-  }
-  if (profile.models?.sonnet) {
-    models.push({ id: "claude-sonnet", name: profile.models.sonnet });
-  }
-  if (profile.models?.opus) {
-    models.push({ id: "claude-opus", name: profile.models.opus });
-  }
-  if (profile.defaultModel) {
-    models.push({ id: "default", name: profile.defaultModel });
-  }
-
   return c.json({
-    data: models,
+    data: [
+      { id: "any", name: "Use any model name - no mapping required" }
+    ],
+    info: "Model names are passed through directly to the provider"
   });
 });
 

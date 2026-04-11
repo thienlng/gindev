@@ -9,32 +9,12 @@ import {
   OpenAIToolCall,
 } from "./types";
 
-import { ProviderProfile } from "../config/schema";
-
 // Generate a random ID for tool calls
 function generateId(): string {
   return `toolu_${Math.random().toString(36).substring(2, 15)}`;
 }
 
-// Map Anthropic model name to provider model
-export function mapModel(anthropicModel: string, profile: ProviderProfile): string {
-  const lowerModel = anthropicModel.toLowerCase();
-
-  if (profile.models) {
-    if (lowerModel.includes("haiku") && profile.models.haiku) {
-      return profile.models.haiku;
-    }
-    if (lowerModel.includes("sonnet") && profile.models.sonnet) {
-      return profile.models.sonnet;
-    }
-    if (lowerModel.includes("opus") && profile.models.opus) {
-      return profile.models.opus;
-    }
-  }
-
-  // If no mapping found, use default model or pass through
-  return profile.defaultModel || anthropicModel;
-}
+// Model name is passed through directly (no mapping)
 
 // Convert Anthropic content block to OpenAI format
 function convertContentBlock(block: AnthropicContentBlock): string | OpenAIToolCall[] | null {
@@ -141,8 +121,7 @@ function convertTools(anthropicTools?: AnthropicTool[]): OpenAITool[] | undefine
 
 // Main translation function
 export function anthropicToOpenAI(
-  request: AnthropicRequest,
-  profile: ProviderProfile
+  request: AnthropicRequest
 ): OpenAIRequest {
   const messages: OpenAIMessage[] = [];
 
@@ -169,9 +148,9 @@ export function anthropicToOpenAI(
     messages.push(...converted);
   }
 
-  // Build OpenAI request
+  // Build OpenAI request - model name passed through directly
   return {
-    model: mapModel(request.model, profile),
+    model: request.model,
     messages,
     temperature: request.temperature,
     max_tokens: request.max_tokens,
