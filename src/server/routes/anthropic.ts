@@ -82,6 +82,7 @@ app.post("/messages", async (c) => {
       let buffer = "";
       let contentIndex = 0;
       let currentBlockType: "text" | "tool_use" | "thinking" | null = null;
+      let messageStopSent = false;
       const model = openaiRequest.model;
 
       // Send message start event
@@ -109,11 +110,16 @@ app.post("/messages", async (c) => {
                     event: "content_block_stop",
                     data: JSON.stringify({ type: "content_block_stop", index: contentIndex }),
                   });
+                  currentBlockType = null;
                 }
-                await stream.writeSSE({
-                  event: "message_stop",
-                  data: "{}",
-                });
+                // Send message_stop only if not already sent
+                if (!messageStopSent) {
+                  await stream.writeSSE({
+                    event: "message_stop",
+                    data: "{}",
+                  });
+                  messageStopSent = true;
+                }
                 continue;
               }
 
@@ -226,32 +232,46 @@ app.post("/messages", async (c) => {
                       event: "content_block_stop",
                       data: JSON.stringify({ type: "content_block_stop", index: contentIndex }),
                     });
+                    currentBlockType = null;
                   }
 
-                  await stream.writeSSE({
-                    event: "message_delta",
-                    data: JSON.stringify({
-                      type: "message_delta",
-                      delta: {
-                        stop_reason: choice.finish_reason === "tool_calls" ? "tool_use" :
-                                     choice.finish_reason === "length" ? "max_tokens" : "end_turn",
-                      },
-                      usage: {
-                        output_tokens: 0,
-                      },
-                    }),
-                  });
-
-                  await stream.writeSSE({
-                    event: "message_stop",
-                    data: "{}",
-                  });
+                  // Send message_delta with stop_reason (only once)
+                  if (!messageStopSent) {
+                    await stream.writeSSE({
+                      event: "message_delta",
+                      data: JSON.stringify({
+                        type: "message_delta",
+                        delta: {
+                          stop_reason: choice.finish_reason === "tool_calls" ? "tool_use" :
+                                       choice.finish_reason === "length" ? "max_tokens" : "end_turn",
+                        },
+                        usage: {
+                          output_tokens: 0,
+                        },
+                      }),
+                    });
+                    messageStopSent = true;
+                  }
                 }
               } catch {
                 // Skip invalid JSON
               }
             }
           }
+        }
+
+        // Final message_stop if stream ended without finish_reason
+        if (!messageStopSent) {
+          if (currentBlockType !== null) {
+            await stream.writeSSE({
+              event: "content_block_stop",
+              data: JSON.stringify({ type: "content_block_stop", index: contentIndex }),
+            });
+          }
+          await stream.writeSSE({
+            event: "message_stop",
+            data: "{}",
+          });
         }
       } finally {
         reader.releaseLock();
