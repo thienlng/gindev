@@ -4,12 +4,12 @@ A CLI tool for managing LLM API proxies with format translation between Anthropi
 
 ## Features
 
-- **Dual Endpoints**: `/v1/openai/*` for OpenAI-compatible format, `/v1/anthropic/*` for Anthropic-compatible format
-- **Multi-provider Profiles**: Configure multiple LLM providers with model mappings
+- **Simple CLI**: Just `gindev start` - everything else is managed via Web UI
+- **Web UI**: Manage providers and model mappings at `http://localhost:2712/ui`
+- **Dual Endpoints**: `/v1/openai/*` and `/v1/anthropic/*` for different formats
 - **Format Translation**: Automatic translation between Anthropic and OpenAI API formats
 - **Streaming Support**: SSE streaming with proper event translation
-- **Tool/Function Calling**: Support for Anthropic tool_use and OpenAI function calling
-- **Local Storage**: All configuration stored in `~/.gindev/`
+- **Tool/Function Calling**: Full support for Anthropic tool_use and OpenAI function calling
 
 ## Installation
 
@@ -30,58 +30,31 @@ npm install -g .
 ## Quick Start
 
 ```bash
-# Initialize
-gindev init
-
-# Add a provider (e.g., OpenRouter)
-gindev provider add openrouter --type openai-compatible --url https://openrouter.ai/api/v1 --key YOUR_API_KEY
-
-# Map model names (optional)
-gindev provider map openrouter sonnet moonshotai/kimi-k2
-gindev provider map openrouter haiku qwen/qwen-2.5-coder-32b-instruct
-
-# Activate provider
-gindev provider use openrouter
-
-# Start proxy server
+# Start the proxy server
 gindev start
+
+# Or with custom port
+gindev start --port 3333
 ```
 
-## CLI Commands
+Then open **http://localhost:2712/ui** in your browser to:
+- Add providers (OpenRouter, OpenAI, etc.)
+- Configure API keys
+- Set model mappings
+- Switch active provider
 
-### Configuration
+## Web UI
 
-```bash
-gindev init                    # Initialize GINDEV
-gindev config show             # Show current configuration
-gindev config set port 2712    # Set configuration value
-gindev config set logging true # Enable logging
-```
+The Web UI at `/ui` allows you to:
 
-### Provider Management
-
-```bash
-gindev provider add <name> --type <type> --url <url> --key <key>  # Add provider
-gindev provider list                                               # List providers
-gindev provider show <name>                                        # Show provider details
-gindev provider update <name> --key <key>                          # Update provider
-gindev provider map <name> <claude> <provider>                     # Map model
-gindev provider unmap <name> <claude>                              # Remove mapping
-gindev provider use <name>                                         # Switch active provider
-gindev provider remove <name>                                      # Remove provider
-```
-
-### Server
-
-```bash
-gindev start                    # Start proxy on default port (2712)
-gindev start --port 3333        # Start on custom port
-gindev start --profile <name>   # Start with specific provider
-```
+1. **View Status** - See current port, active profile, logging status
+2. **Manage Providers** - Add new providers with name, type, URL, and API key
+3. **Switch Providers** - Click "Use" to activate a provider
+4. **Model Mappings** - Map Claude model names to provider-specific models
 
 ## API Endpoints
 
-When the proxy is running, it exposes these endpoints:
+When the proxy is running:
 
 ### Anthropic Format (for Claude Code CLI)
 
@@ -95,7 +68,7 @@ POST /v1/messages            # Alias for /v1/anthropic/messages
 
 ```
 POST /v1/openai/chat/completions  # OpenAI Chat Completions (pass-through)
-POST /v1/openai/completions       # Legacy completions (pass-through)
+POST /v1/openai/completions       # Legacy completions
 GET  /v1/openai/models            # List provider models
 POST /v1/chat/completions         # Alias for /v1/openai/chat/completions
 ```
@@ -103,9 +76,10 @@ POST /v1/chat/completions         # Alias for /v1/openai/chat/completions
 ### Utility
 
 ```
-GET  /         # Service info
-GET  /health   # Health check
-GET  /status   # Current status
+GET  /        # Service info
+GET  /health  # Health check
+GET  /status  # Current status
+GET  /ui      # Web UI
 ```
 
 ## Using with Claude Code CLI
@@ -117,6 +91,18 @@ export ANTHROPIC_BASE_URL=http://localhost:2712/v1/anthropic
 claude
 ```
 
+## Model Mapping
+
+In the Web UI, you can map Claude model names to provider-specific models:
+
+| Claude Model | Provider Model |
+|--------------|----------------|
+| haiku | `qwen/qwen-2.5-coder-32b-instruct` |
+| sonnet | `moonshotai/kimi-k2` |
+| opus | `deepseek/deepseek-r1` |
+
+When a request comes in for `claude-sonnet`, it will be translated to the mapped model.
+
 ## Configuration Storage
 
 All configuration is stored in `~/.gindev/`:
@@ -127,18 +113,6 @@ All configuration is stored in `~/.gindev/`:
 └── profiles/
     └── openrouter.json  # Provider profiles
 ```
-
-## Model Mapping
-
-GINDEV can map Claude model names to provider-specific models:
-
-```bash
-gindev provider map openrouter haiku qwen/qwen-2.5-coder-32b-instruct
-gindev provider map openrouter sonnet moonshotai/kimi-k2
-gindev provider map openrouter opus deepseek/deepseek-r1
-```
-
-When a request comes in for `claude-sonnet`, it will be translated to `moonshotai/kimi-k2`.
 
 ## License
 

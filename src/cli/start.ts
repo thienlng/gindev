@@ -1,18 +1,6 @@
 import { startServer } from "../server/index";
 
-export async function startCommand(options: { port?: number; profile?: string }): Promise<void> {
-  // If profile specified, switch to it first
-  if (options.profile) {
-    const { setActiveProfile } = await import("../config/index");
-    const success = await setActiveProfile(options.profile);
-    if (!success) {
-      console.error(`Provider "${options.profile}" not found.`);
-      console.log("Run 'gindev provider list' to see available providers.");
-      return;
-    }
-    console.log(`Using provider: ${options.profile}`);
-  }
-
+export async function startCommand(options: { port?: number }): Promise<void> {
   try {
     await startServer(options.port);
   } catch (error) {
