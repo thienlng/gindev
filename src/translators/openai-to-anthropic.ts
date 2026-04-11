@@ -25,16 +25,17 @@ function mapStopReason(finishReason?: string): "end_turn" | "max_tokens" | "tool
 function convertContent(choice: OpenAIChoice): AnthropicContentBlock[] {
   const blocks: AnthropicContentBlock[] = [];
 
-  // Add text content
-  if (choice.message?.content) {
+  // Add text content (check both content and reasoning_content)
+  const textContent = choice.message?.content || choice.message?.reasoning_content;
+  if (textContent) {
     blocks.push({
       type: "text",
-      text: choice.message.content,
+      text: textContent,
     });
   }
 
   // Add tool use
-  if (choice.message?.tool_calls) {
+  if (choice.message?.tool_calls && choice.message.tool_calls.length > 0) {
     for (const toolCall of choice.message.tool_calls) {
       blocks.push({
         type: "tool_use",
@@ -80,14 +81,15 @@ export function openaiStreamToAnthropic(
 
   if (!choice) return events;
 
-  // Handle text delta
-  if (choice.delta?.content) {
+  // Handle text delta (check both content and reasoning_content)
+  const deltaContent = choice.delta?.content || choice.delta?.reasoning_content;
+  if (deltaContent) {
     events.push({
       type: "content_block_delta",
       index: contentIndex,
       delta: {
         type: "text_delta",
-        text: choice.delta.content,
+        text: deltaContent,
       },
     });
   }

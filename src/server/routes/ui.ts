@@ -27,7 +27,7 @@ app.get("/", async (c) => {
         * { box-sizing: border-box; }
         body {
           font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-          max-width: 800px;
+          max-width: 900px;
           margin: 0 auto;
           padding: 20px;
           background: #f5f5f5;
@@ -67,13 +67,14 @@ app.get("/", async (c) => {
         form { margin-top: 20px; }
         .form-group { margin-bottom: 15px; }
         label { display: block; margin-bottom: 5px; font-weight: bold; }
-        input, select {
+        input, select, textarea {
           width: 100%;
           padding: 10px;
           border: 1px solid #ddd;
           border-radius: 4px;
           font-size: 14px;
         }
+        textarea { min-height: 100px; resize: vertical; }
         .form-row { display: flex; gap: 10px; }
         .form-row .form-group { flex: 1; }
 
@@ -82,6 +83,20 @@ app.get("/", async (c) => {
         .model-label { font-weight: bold; color: #666; }
 
         code { background: #f0f0f0; padding: 2px 6px; border-radius: 3px; }
+        pre { background: #f0f0f0; padding: 15px; border-radius: 8px; overflow-x: auto; white-space: pre-wrap; }
+
+        .test-response { margin-top: 15px; }
+        .response-header { font-weight: bold; margin-bottom: 10px; }
+        .loading { color: #666; }
+
+        .tabs { display: flex; gap: 10px; margin-bottom: 15px; }
+        .tab {
+          padding: 10px 20px;
+          background: #e9ecef;
+          border-radius: 4px;
+          cursor: pointer;
+        }
+        .tab.active { background: #007bff; color: white; }
       </style>
     </head>
     <body>
@@ -108,17 +123,6 @@ app.get("/", async (c) => {
       </div>
 
       <div class="card">
-        <h2>Endpoints</h2>
-        <table>
-          <tr><th>Endpoint</th><th>Description</th></tr>
-          <tr><td><code>POST /v1/anthropic/messages</code></td><td>Anthropic format (translated)</td></tr>
-          <tr><td><code>POST /v1/openai/chat/completions</code></td><td>OpenAI format (pass-through)</td></tr>
-          <tr><td><code>GET /v1/anthropic/models</code></td><td>List mapped models</td></tr>
-          <tr><td><code>GET /v1/openai/models</code></td><td>List provider models</td></tr>
-        </table>
-      </div>
-
-      <div class="card">
         <h2>Providers</h2>
         ${profiles.length === 0 ? html`<p>No providers configured. Add one below.</p>` : html`
           <table>
@@ -133,7 +137,6 @@ app.get("/", async (c) => {
                   ${p.name !== config.activeProfile ? html`
                     <button class="btn btn-success" onclick="useProfile('${p.name}')">Use</button>
                   ` : ''}
-                  <button class="btn btn-primary" onclick="showModels('${p.name}')">Models</button>
                 </td>
               </tr>
             `)}
@@ -190,9 +193,62 @@ app.get("/", async (c) => {
             <button type="submit" class="btn btn-primary">Add Mapping</button>
           </form>
         </div>
-      ` : ''}
+
+        <div class="card">
+          <h2>Test API</h2>
+          <div class="tabs">
+            <div class="tab active" onclick="setEndpoint('anthropic')">Anthropic</div>
+            <div class="tab" onclick="setEndpoint('openai')">OpenAI</div>
+          </div>
+
+          <div class="form-group">
+            <label>Model</label>
+            <select id="test-model">
+              <option value="claude-sonnet-4-20250514">claude-sonnet</option>
+              <option value="claude-haiku-3-5-20241022">claude-haiku</option>
+              <option value="claude-opus-4-20250514">claude-opus</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Message</label>
+            <textarea id="test-message" placeholder="Type your message here...">Hello, how are you?</textarea>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Max Tokens</label>
+              <input type="number" id="test-max-tokens" value="100">
+            </div>
+            <div class="form-group">
+              <label>Stream</label>
+              <select id="test-stream">
+                <option value="false">No</option>
+                <option value="true">Yes</option>
+              </select>
+            </div>
+          </div>
+          <button class="btn btn-primary" onclick="sendTest()">Send Request</button>
+
+          <div class="test-response" id="test-response" style="display: none;">
+            <div class="response-header">Response:</div>
+            <pre id="response-content"></pre>
+          </div>
+        </div>
+      ` : html`
+        <div class="card">
+          <h2>Test API</h2>
+          <p>Select an active provider first to test the API.</p>
+        </div>
+      `}
 
       <script>
+        let endpoint = 'anthropic';
+
+        function setEndpoint(type) {
+          endpoint = type;
+          document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+          document.querySelector('.tab:nth-child(' + (type === 'anthropic' ? 1 : 2) + ')').classList.add('active');
+        }
+
         async function useProfile(name) {
           await fetch('/ui/profile/' + name + '/use', { method: 'POST' });
           location.reload();
@@ -209,6 +265,70 @@ app.get("/", async (c) => {
             '</div>';
           } else {
             div.innerHTML = '<p>No model mappings configured.</p>';
+          }
+        }
+
+        async function sendTest() {
+          const model = document.getElementById('test-model').value;
+          const message = document.getElementById('test-message').value;
+          const maxTokens = parseInt(document.getElementById('test-max-tokens').value);
+          const stream = document.getElementById('test-stream').value === 'true';
+
+          const responseDiv = document.getElementById('test-response');
+          const contentDiv = document.getElementById('response-content');
+          responseDiv.style.display = 'block';
+          contentDiv.textContent = 'Loading...';
+
+          const url = endpoint === 'anthropic'
+            ? '/v1/anthropic/messages'
+            : '/v1/openai/chat/completions';
+
+          let body;
+          if (endpoint === 'anthropic') {
+            body = {
+              model: model,
+              messages: [{ role: 'user', content: message }],
+              max_tokens: maxTokens,
+              stream: stream
+            };
+          } else {
+            body = {
+              model: model,
+              messages: [{ role: 'user', content: message }],
+              max_tokens: maxTokens,
+              stream: stream
+            };
+          }
+
+          try {
+            const response = await fetch(url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body)
+            });
+
+            if (!response.ok) {
+              const error = await response.text();
+              contentDiv.textContent = 'Error: ' + error;
+              return;
+            }
+
+            if (stream) {
+              contentDiv.textContent = '';
+              const reader = response.body.getReader();
+              const decoder = new TextDecoder();
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                const text = decoder.decode(value);
+                contentDiv.textContent += text;
+              }
+            } else {
+              const data = await response.json();
+              contentDiv.textContent = JSON.stringify(data, null, 2);
+            }
+          } catch (error) {
+            contentDiv.textContent = 'Error: ' + error.message;
           }
         }
 

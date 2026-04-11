@@ -114,8 +114,9 @@ app.post("/messages", async (c) => {
                 const chunk = JSON.parse(data) as OpenAIStreamChunk;
                 const choice = chunk.choices[0];
 
-                if (choice?.delta?.content) {
-                  // Text content
+                if (choice?.delta?.content || choice?.delta?.reasoning_content) {
+                  // Text content (handle both content and reasoning_content)
+                  const textContent = choice.delta.content || choice.delta.reasoning_content;
                   if (currentBlockType !== "text") {
                     await stream.writeSSE({
                       event: "content_block_start",
@@ -131,7 +132,7 @@ app.post("/messages", async (c) => {
                       index: contentIndex,
                       delta: {
                         type: "text_delta",
-                        text: choice.delta.content,
+                        text: textContent,
                       },
                     }),
                   });
@@ -201,8 +202,11 @@ app.post("/messages", async (c) => {
     });
   } else {
     // Non-streaming response
-    const openaiResponse = await response.json() as OpenAIResponse;
+    const rawResponse = await response.json();
+    console.log("Raw OpenAI response:", JSON.stringify(rawResponse, null, 2));
+    const openaiResponse = rawResponse as OpenAIResponse;
     const anthropicResponse = openaiToAnthropic(openaiResponse);
+    console.log("Translated Anthropic response:", JSON.stringify(anthropicResponse, null, 2));
     return c.json(anthropicResponse);
   }
 });
