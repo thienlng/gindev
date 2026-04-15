@@ -1,43 +1,64 @@
 import { Hono } from "hono";
 import type { StatusCode } from "hono/utils/http-status";
 import { OpenAIRequest } from "../../translators/types";
-import { getActiveProfile } from "../../config/index";
-import { ProviderProfile } from "../../config/schema";
+import { getCachedProvider, pooledFetch } from "../../http-client/index";
+import { ProviderConfig } from "../../config/schema";
+import { addLogEntry } from "../logs";
+import { streamSSE } from "hono/streaming";
 
 const app = new Hono();
 
+// Helper to extract response headers
+function extractResponseHeaders(response: Response): Record<string, string> {
+  const headers: Record<string, string> = {};
+  response.headers.forEach((value, key) => {
+    headers[key.toLowerCase()] = value;
+  });
+  return headers;
+}
+
 // Forward request to provider (pass-through for OpenAI-compatible)
 async function forwardToProvider(
-  profile: ProviderProfile,
+  provider: ProviderConfig,
   request: OpenAIRequest,
   endpoint: string
-): Promise<Response> {
-  const url = `${profile.baseUrl}${endpoint}`;
+): Promise<{ response: Response; url: string; headers: Record<string, string> }> {
+  const url = `${provider.baseUrl}${endpoint}`;
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    Authorization: `Bearer ${profile.apiKey}`,
-    ...profile.headers,
+    Authorization: `Bearer ${provider.apiKey}`,
+    ...provider.headers,
   };
 
-  const response = await fetch(url, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(request),
-  });
+  // Use pooled fetch with connection reuse
+  const response = await pooledFetch(
+    url,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify(request),
+    },
+    {
+      providerName: provider.name,
+      model: request.model,
+      stream: request.stream,
+    }
+  );
 
-  return response;
+  return { response, url, headers };
 }
 
 // Handle chat completions endpoint (pass-through)
 app.post("/chat/completions", async (c) => {
-  const profile = await getActiveProfile();
+  // Use cached provider to avoid filesystem read
+  const provider = await getCachedProvider();
 
-  if (!profile) {
+  if (!provider) {
     c.status(400);
     return c.json({
       error: {
-        message: "No active provider profile configured. Run 'gindev provider use <name>' first.",
+        message: "No active provider provider configured. Run 'gindev provider use <name>' first.",
         type: "configuration_error",
       },
     });
@@ -45,11 +66,39 @@ app.post("/chat/completions", async (c) => {
 
   const request = await c.req.json<OpenAIRequest>();
 
+  // Get request headers for tool detection
+  const reqHeaders: Record<string, string> = {};
+  c.req.raw.headers.forEach((value, key) => {
+    reqHeaders[key.toLowerCase()] = value;
+  });
+
   // Pass through to provider
-  const response = await forwardToProvider(profile, request, "/chat/completions");
+  const { response, url, headers } = await forwardToProvider(provider, request, "/chat/completions");
+  const startTime = Date.now();
 
   if (!response.ok) {
     const error = await response.text();
+    const responseHeaders = extractResponseHeaders(response);
+
+    // Add audit log for error
+    addLogEntry({
+      providerName: provider.name,
+      model: request.model,
+      requestUrl: url,
+      requestHeaders: headers,
+      originalRequest: request,
+      translatedRequest: null,
+      originalResponse: { error },
+      translatedResponse: null,
+      streamOutput: null,
+      latencyMs: Date.now() - startTime,
+      success: false,
+      error,
+      providerType: provider.type,
+      stream: request.stream || false,
+      responseHeaders,
+    }, reqHeaders);
+
     c.status(response.status as StatusCode);
     return c.json({
       error: {
@@ -59,56 +108,171 @@ app.post("/chat/completions", async (c) => {
     });
   }
 
-  // For streaming, just pass through the SSE stream
+  // For streaming, pass through SSE stream and capture for audit
   if (request.stream) {
-    return new Response(response.body, {
-      headers: {
-        "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache",
-        Connection: "keep-alive",
-      },
+    let streamInput = "";  // Raw SSE from provider (OpenAI format)
+
+    return streamSSE(c, async (stream) => {
+      const reader = response.body?.getReader();
+      if (!reader) return;
+
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          const chunk = decoder.decode(value, { stream: true });
+          streamInput += chunk;  // Capture raw stream from provider
+          buffer += chunk;
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+
+          for (const line of lines) {
+            if (line.startsWith("data: ")) {
+              await stream.writeSSE({
+                data: line.slice(6),
+              });
+            }
+          }
+        }
+      } finally {
+        reader.releaseLock();
+
+        // Add audit log after stream completes
+        // Pass-through: streamInput is already OpenAI format, no translation
+        const responseHeaders = extractResponseHeaders(response);
+        addLogEntry({
+          providerName: provider.name,
+          model: request.model,
+          requestUrl: url,
+          requestHeaders: headers,
+          originalRequest: request,
+          translatedRequest: null,
+          originalResponse: null,
+          translatedResponse: null,
+          streamOutput: null,  // No translation for pass-through
+          latencyMs: Date.now() - startTime,
+          success: true,
+          providerType: provider.type,
+          stream: true,
+          responseHeaders,
+        }, reqHeaders, streamInput);
+      }
     });
   }
 
   // Non-streaming, return JSON directly
   const data = await response.json();
+  const responseHeaders = extractResponseHeaders(response);
+
+  // Add audit log
+  addLogEntry({
+    providerName: provider.name,
+    model: request.model,
+    requestUrl: url,
+    requestHeaders: headers,
+    originalRequest: request,
+    translatedRequest: null,
+    originalResponse: data,
+    translatedResponse: null,
+    streamOutput: null,
+    latencyMs: Date.now() - startTime,
+    success: true,
+    providerType: provider.type,
+    stream: false,
+    responseHeaders,
+  }, reqHeaders);
+
   return c.json(data);
 });
 
 // Handle completions endpoint (legacy)
 app.post("/completions", async (c) => {
-  const profile = await getActiveProfile();
+  // Use cached provider
+  const provider = await getCachedProvider();
 
-  if (!profile) {
+  if (!provider) {
     c.status(400);
-    return c.json({ error: "No active profile" });
+    return c.json({ error: "No active provider" });
   }
+
+  // Get request headers for tool detection
+  const reqHeaders: Record<string, string> = {};
+  c.req.raw.headers.forEach((value, key) => {
+    reqHeaders[key.toLowerCase()] = value;
+  });
 
   const request = await c.req.json();
-  const response = await forwardToProvider(profile, request, "/completions");
+  const { response, url, headers } = await forwardToProvider(provider, request, "/completions");
+  const startTime = Date.now();
 
   if (!response.ok) {
+    const error = await response.text();
+    const responseHeaders = extractResponseHeaders(response);
+
+    addLogEntry({
+      providerName: provider.name,
+      model: request.model || "unknown",
+      requestUrl: url,
+      requestHeaders: headers,
+      originalRequest: request,
+      translatedRequest: null,
+      originalResponse: { error },
+      translatedResponse: null,
+      streamOutput: null,
+      latencyMs: Date.now() - startTime,
+      success: false,
+      error,
+      providerType: provider.type,
+      stream: false,
+      responseHeaders,
+    }, reqHeaders);
+
     c.status(response.status as StatusCode);
-    return c.json({ error: await response.text() });
+    return c.json({ error });
   }
 
-  return c.json(await response.json());
+  const data = await response.json();
+  const responseHeaders = extractResponseHeaders(response);
+
+  addLogEntry({
+    providerName: provider.name,
+    model: request.model || "unknown",
+    requestUrl: url,
+    requestHeaders: headers,
+    originalRequest: request,
+    translatedRequest: null,
+    originalResponse: data,
+    translatedResponse: null,
+    streamOutput: null,
+    latencyMs: Date.now() - startTime,
+    success: true,
+    providerType: provider.type,
+    stream: false,
+    responseHeaders,
+  }, reqHeaders);
+
+  return c.json(data);
 });
 
 // Models endpoint (fetch from provider)
 app.get("/models", async (c) => {
-  const profile = await getActiveProfile();
+  // Use cached provider
+  const provider = await getCachedProvider();
 
-  if (!profile) {
+  if (!provider) {
     c.status(400);
-    return c.json({ error: "No active profile" });
+    return c.json({ error: "No active provider" });
   }
 
   try {
-    const response = await fetch(`${profile.baseUrl}/models`, {
+    const response = await fetch(`${provider.baseUrl}/models`, {
       headers: {
-        Authorization: `Bearer ${profile.apiKey}`,
-        ...profile.headers,
+        Authorization: `Bearer ${provider.apiKey}`,
+        ...provider.headers,
       },
     });
 

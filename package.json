@@ -15,7 +15,8 @@
     "build": "tsc",
     "dev": "tsx watch src/index.ts",
     "start": "node dist/index.js",
-    "test": "vitest"
+    "test": "vitest",
+    "bench": "tsx src/benchmarks/cli.ts"
   },
   "keywords": [
     "llm",
@@ -31,11 +32,14 @@
   },
   "dependencies": {
     "@hono/node-server": "^1.19.13",
+    "better-sqlite3": "^12.8.0",
     "commander": "^14.0.3",
     "hono": "^4.12.12",
+    "undici": "^8.0.2",
     "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^25.6.0",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",

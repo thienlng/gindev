@@ -8,17 +8,60 @@ import {
   createContentBlockStartEvent,
 } from "../../translators/openai-to-anthropic";
 import { AnthropicRequest, OpenAIRequest, OpenAIStreamChunk, OpenAIResponse } from "../../translators/types";
-import { getActiveProfile } from "../../config/index";
-import { ProviderProfile } from "../../config/schema";
+import { getCachedProvider, pooledFetch, updateTokenCounts } from "../../http-client/index";
+import { ProviderConfig } from "../../config/schema";
+import { addLogEntry } from "../logs";
 
 const app = new Hono();
 
-// Forward request to provider
-async function forwardToProvider(
-  profile: ProviderProfile,
+// Helper to extract response headers
+function extractResponseHeaders(response: Response): Record<string, string> {
+  const headers: Record<string, string> = {};
+  response.headers.forEach((value, key) => {
+    headers[key.toLowerCase()] = value;
+  });
+  return headers;
+}
+
+// Forward request to Anthropic-native provider (no translation)
+async function forwardToAnthropicProvider(
+  profile: ProviderConfig,
+  anthropicRequest: AnthropicRequest,
+  stream: boolean
+): Promise<{ response: Response; url: string; headers: Record<string, string> }> {
+  // Anthropic provider uses /v1/messages endpoint directly
+  const url = `${profile.baseUrl}/v1/messages`;
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "x-api-key": profile.apiKey,
+    ...profile.headers,
+  };
+
+  // Use pooled fetch with connection reuse
+  const response = await pooledFetch(
+    url,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ...anthropicRequest, stream }),
+    },
+    {
+      providerName: profile.name,
+      model: anthropicRequest.model,
+      stream,
+    }
+  );
+
+  return { response, url, headers };
+}
+
+// Forward request to OpenAI-compatible provider (with translation)
+async function forwardToOpenAIProvider(
+  profile: ProviderConfig,
   openaiRequest: OpenAIRequest,
   stream: boolean
-): Promise<Response> {
+): Promise<{ response: Response; url: string; headers: Record<string, string> }> {
   const url = `${profile.baseUrl}/chat/completions`;
 
   const headers: Record<string, string> = {
@@ -27,18 +70,28 @@ async function forwardToProvider(
     ...profile.headers,
   };
 
-  const response = await fetch(url, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ ...openaiRequest, stream }),
-  });
+  // Use pooled fetch with connection reuse
+  const response = await pooledFetch(
+    url,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ...openaiRequest, stream }),
+    },
+    {
+      providerName: profile.name,
+      model: openaiRequest.model,
+      stream,
+    }
+  );
 
-  return response;
+  return { response, url, headers };
 }
 
 // Handle Anthropic messages endpoint
 app.post("/messages", async (c) => {
-  const profile = await getActiveProfile();
+  // Use cached profile to avoid filesystem read on every request
+  const profile = await getCachedProvider();
 
   if (!profile) {
     c.status(400);
@@ -54,14 +107,168 @@ app.post("/messages", async (c) => {
   const anthropicRequest = await c.req.json<AnthropicRequest>();
   const stream = anthropicRequest.stream ?? false;
 
-  // Translate request
+  // Get request headers for tool detection
+  const reqHeaders: Record<string, string> = {};
+  c.req.raw.headers.forEach((value, key) => {
+    reqHeaders[key.toLowerCase()] = value;
+  });
+
+  // Check if provider is Anthropic-native (pass-through) or OpenAI-compatible (translate)
+  if (profile.type === "anthropic") {
+    // Pass-through: no translation needed
+    const { response, url, headers } = await forwardToAnthropicProvider(profile, anthropicRequest, stream);
+    const startTime = Date.now();
+
+    if (!response.ok) {
+      const error = await response.text();
+      const responseHeaders = extractResponseHeaders(response);
+
+      // Add audit log for error
+      addLogEntry({
+        providerName: profile.name,
+        model: anthropicRequest.model,
+        requestUrl: url,
+        requestHeaders: headers,
+        originalRequest: anthropicRequest,
+        translatedRequest: null,
+        originalResponse: { error },
+        translatedResponse: null,
+        streamOutput: null,
+        latencyMs: Date.now() - startTime,
+        success: false,
+        error,
+        providerType: profile.type,
+        stream: anthropicRequest.stream || false,
+        responseHeaders,
+      }, reqHeaders);
+
+      c.status(response.status as StatusCode);
+      return c.json({
+        type: "error",
+        error: {
+          type: "api_error",
+          message: error,
+        },
+      });
+    }
+
+    if (stream) {
+      // Pass-through SSE stream directly, capturing for audit
+      let streamInput = "";  // Raw SSE from Anthropic provider (already Anthropic format)
+      const responseHeaders = extractResponseHeaders(response);
+
+      return streamSSE(c, async (stream) => {
+        const reader = response.body?.getReader();
+        if (!reader) return;
+
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let currentEvent = "";
+
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            const chunk = decoder.decode(value, { stream: true });
+            streamInput += chunk;  // Capture raw stream from provider
+            buffer += chunk;
+            const lines = buffer.split("\n");
+            buffer = lines.pop() || "";
+
+            for (const line of lines) {
+              if (line.startsWith("event: ")) {
+                currentEvent = line.slice(7);
+              } else if (line.startsWith("data: ")) {
+                // Write event and data together
+                await stream.writeSSE({
+                  event: currentEvent,
+                  data: line.slice(6),
+                });
+                currentEvent = "";
+              }
+            }
+          }
+        } finally {
+          reader.releaseLock();
+
+          // Add audit log after stream completes
+          // Pass-through: streamInput is already Anthropic format, no translation
+          addLogEntry({
+            providerName: profile.name,
+            model: anthropicRequest.model,
+            requestUrl: url,
+            requestHeaders: headers,
+            originalRequest: anthropicRequest,
+            translatedRequest: null,
+            originalResponse: null,
+            translatedResponse: null,
+            streamOutput: null,  // No translation for pass-through
+            latencyMs: Date.now() - startTime,
+            success: true,
+            providerType: profile.type,
+            stream: true,
+            responseHeaders,
+          }, reqHeaders, streamInput);
+        }
+      });
+    } else {
+      // Non-streaming: return response directly
+      const data = await response.json();
+      const responseHeaders = extractResponseHeaders(response);
+
+      // Add audit log
+      addLogEntry({
+        providerName: profile.name,
+        model: anthropicRequest.model,
+        requestUrl: url,
+        requestHeaders: headers,
+        originalRequest: anthropicRequest,
+        translatedRequest: null,
+        originalResponse: data,
+        translatedResponse: null,
+        streamOutput: null,
+        latencyMs: Date.now() - startTime,
+        success: true,
+        providerType: profile.type,
+        stream: false,
+        responseHeaders,
+      }, reqHeaders);
+
+      return c.json(data);
+    }
+  }
+
+  // OpenAI-compatible provider: translate request
   const openaiRequest = anthropicToOpenAI(anthropicRequest);
 
   // Forward to provider
-  const response = await forwardToProvider(profile, openaiRequest, stream);
+  const { response, url, headers } = await forwardToOpenAIProvider(profile, openaiRequest, stream);
+  const startTime = Date.now();
 
   if (!response.ok) {
     const error = await response.text();
+    const responseHeaders = extractResponseHeaders(response);
+
+    // Add audit log for error
+    addLogEntry({
+      providerName: profile.name,
+      model: anthropicRequest.model,
+      requestUrl: url,
+      requestHeaders: headers,
+      originalRequest: anthropicRequest,
+      translatedRequest: openaiRequest,
+      originalResponse: { error },
+      translatedResponse: null,
+      streamOutput: null,
+      latencyMs: Date.now() - startTime,
+      success: false,
+      error,
+      providerType: profile.type,
+      stream: anthropicRequest.stream || false,
+      responseHeaders,
+    }, reqHeaders);
+
     c.status(response.status as StatusCode);
     return c.json({
       type: "error",
@@ -73,7 +280,11 @@ app.post("/messages", async (c) => {
   }
 
   if (stream) {
-    // Streaming response
+    // Streaming response - capture both input and translated output for audit
+    let streamInput = "";   // Raw SSE from provider (OpenAI format)
+    let streamOutput = "";  // Translated SSE to client (Anthropic format)
+    const responseHeaders = extractResponseHeaders(response);
+
     return streamSSE(c, async (stream) => {
       const reader = response.body?.getReader();
       if (!reader) return;
@@ -86,8 +297,16 @@ app.post("/messages", async (c) => {
       let currentBlockClosed = false;
       const model = openaiRequest.model;
 
+      // Helper to capture output SSE event
+      const writeAndCapture = async (event: { event?: string; data: string }) => {
+        const eventStr = event.event ? `event: ${event.event}\n` : "";
+        const outputLine = `${eventStr}data: ${event.data}\n\n`;
+        streamOutput += outputLine;
+        await stream.writeSSE(event);
+      };
+
       // Send message start event
-      await stream.writeSSE({
+      await writeAndCapture({
         event: "message_start",
         data: JSON.stringify(createMessageStartEvent(model)),
       });
@@ -97,7 +316,9 @@ app.post("/messages", async (c) => {
           const { done, value } = await reader.read();
           if (done) break;
 
-          buffer += decoder.decode(value, { stream: true });
+          const chunk = decoder.decode(value, { stream: true });
+          streamInput += chunk;  // Capture raw input stream
+          buffer += chunk;
           const lines = buffer.split("\n");
           buffer = lines.pop() || "";
 
@@ -107,7 +328,7 @@ app.post("/messages", async (c) => {
               if (data === "[DONE]") {
                 // Close current block if open and not already closed
                 if (currentBlockType !== null && !currentBlockClosed) {
-                  await stream.writeSSE({
+                  await writeAndCapture({
                     event: "content_block_stop",
                     data: JSON.stringify({ type: "content_block_stop", index: contentIndex }),
                   });
@@ -115,7 +336,7 @@ app.post("/messages", async (c) => {
                 }
                 // Send message_stop only if not already sent
                 if (!messageStopSent) {
-                  await stream.writeSSE({
+                  await writeAndCapture({
                     event: "message_stop",
                     data: "{}",
                   });
@@ -125,8 +346,8 @@ app.post("/messages", async (c) => {
               }
 
               try {
-                const chunk = JSON.parse(data) as OpenAIStreamChunk;
-                const choice = chunk.choices[0];
+                const chunkData = JSON.parse(data) as OpenAIStreamChunk;
+                const choice = chunkData.choices[0];
 
                 // Handle reasoning/thinking
                 const reasoningContent = choice?.delta?.reasoning || choice?.delta?.reasoning_content;
@@ -134,13 +355,13 @@ app.post("/messages", async (c) => {
                   if (currentBlockType !== "thinking") {
                     // Close previous block if exists and not already closed
                     if (currentBlockType !== null && !currentBlockClosed) {
-                      await stream.writeSSE({
+                      await writeAndCapture({
                         event: "content_block_stop",
                         data: JSON.stringify({ type: "content_block_stop", index: contentIndex }),
                       });
                       contentIndex++;
                     }
-                    await stream.writeSSE({
+                    await writeAndCapture({
                       event: "content_block_start",
                       data: JSON.stringify(createContentBlockStartEvent(contentIndex, "thinking")),
                     });
@@ -148,7 +369,7 @@ app.post("/messages", async (c) => {
                     currentBlockClosed = false;
                   }
 
-                  await stream.writeSSE({
+                  await writeAndCapture({
                     event: "content_block_delta",
                     data: JSON.stringify({
                       type: "content_block_delta",
@@ -166,13 +387,13 @@ app.post("/messages", async (c) => {
                   if (currentBlockType !== "text") {
                     // Close previous block if exists and not already closed
                     if (currentBlockType !== null && !currentBlockClosed) {
-                      await stream.writeSSE({
+                      await writeAndCapture({
                         event: "content_block_stop",
                         data: JSON.stringify({ type: "content_block_stop", index: contentIndex }),
                       });
                       contentIndex++;
                     }
-                    await stream.writeSSE({
+                    await writeAndCapture({
                       event: "content_block_start",
                       data: JSON.stringify(createContentBlockStartEvent(contentIndex, "text")),
                     });
@@ -180,7 +401,7 @@ app.post("/messages", async (c) => {
                     currentBlockClosed = false;
                   }
 
-                  await stream.writeSSE({
+                  await writeAndCapture({
                     event: "content_block_delta",
                     data: JSON.stringify({
                       type: "content_block_delta",
@@ -199,13 +420,13 @@ app.post("/messages", async (c) => {
                     if (currentBlockType !== "tool_use") {
                       // Close previous block if exists and not already closed
                       if (currentBlockType !== null && !currentBlockClosed) {
-                        await stream.writeSSE({
+                        await writeAndCapture({
                           event: "content_block_stop",
                           data: JSON.stringify({ type: "content_block_stop", index: contentIndex }),
                         });
                         contentIndex++;
                       }
-                      await stream.writeSSE({
+                      await writeAndCapture({
                         event: "content_block_start",
                         data: JSON.stringify(
                           createContentBlockStartEvent(contentIndex, "tool_use", tc.id, tc.function.name)
@@ -215,7 +436,7 @@ app.post("/messages", async (c) => {
                       currentBlockClosed = false;
                     }
 
-                    await stream.writeSSE({
+                    await writeAndCapture({
                       event: "content_block_delta",
                       data: JSON.stringify({
                         type: "content_block_delta",
@@ -232,7 +453,7 @@ app.post("/messages", async (c) => {
                 if (choice?.finish_reason) {
                   // Close current block if open and not already closed
                   if (currentBlockType !== null && !currentBlockClosed) {
-                    await stream.writeSSE({
+                    await writeAndCapture({
                       event: "content_block_stop",
                       data: JSON.stringify({ type: "content_block_stop", index: contentIndex }),
                     });
@@ -241,7 +462,7 @@ app.post("/messages", async (c) => {
 
                   // Send message_delta with stop_reason (only once)
                   if (!messageStopSent) {
-                    await stream.writeSSE({
+                    await writeAndCapture({
                       event: "message_delta",
                       data: JSON.stringify({
                         type: "message_delta",
@@ -267,31 +488,70 @@ app.post("/messages", async (c) => {
         // Final message_stop if stream ended without finish_reason
         if (!messageStopSent) {
           if (currentBlockType !== null && !currentBlockClosed) {
-            await stream.writeSSE({
+            await writeAndCapture({
               event: "content_block_stop",
               data: JSON.stringify({ type: "content_block_stop", index: contentIndex }),
             });
           }
-          await stream.writeSSE({
+          await writeAndCapture({
             event: "message_stop",
             data: "{}",
           });
         }
       } finally {
         reader.releaseLock();
+
+        // Add audit log after stream completes with both input and output
+        addLogEntry({
+          providerName: profile.name,
+          model: anthropicRequest.model,
+          requestUrl: url,
+          requestHeaders: headers,
+          originalRequest: anthropicRequest,
+          translatedRequest: openaiRequest,
+          originalResponse: null,
+          translatedResponse: null,
+          streamOutput,  // Translated Anthropic SSE
+          latencyMs: Date.now() - startTime,
+          success: true,
+          providerType: profile.type,
+          stream: true,
+          responseHeaders,
+        }, reqHeaders, streamInput);  // Raw OpenAI SSE as third param
       }
     });
   } else {
     // Non-streaming response
     const openaiResponse = await response.json() as OpenAIResponse;
     const anthropicResponse = openaiToAnthropic(openaiResponse);
+    const responseHeaders = extractResponseHeaders(response);
+
+    // Add audit log entry
+    addLogEntry({
+      providerName: profile.name,
+      model: anthropicRequest.model,
+      requestUrl: url,
+      requestHeaders: headers,
+      originalRequest: anthropicRequest,
+      translatedRequest: openaiRequest,
+      originalResponse: openaiResponse,
+      translatedResponse: anthropicResponse,
+      streamOutput: null,
+      latencyMs: Date.now() - startTime,
+      success: true,
+      providerType: profile.type,
+      stream: false,
+      responseHeaders,
+    }, reqHeaders);
+
     return c.json(anthropicResponse);
   }
 });
 
 // Models endpoint - returns info
 app.get("/models", async (c) => {
-  const profile = await getActiveProfile();
+  // Use cached profile
+  const profile = await getCachedProvider();
 
   if (!profile) {
     c.status(400);

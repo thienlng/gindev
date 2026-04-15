@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>GINDEV // CORE TELEMETRY</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700;900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "secondary-fixed-dim": "#ababab",
+                        "inverse-primary": "#5d5f5f",
+                        "surface-bright": "#393939",
+                        "primary-fixed-dim": "#454747",
+                        "secondary-fixed": "#c7c6c6",
+                        "surface-container-highest": "#353535",
+                        "on-primary-fixed-variant": "#e2e2e2",
+                        "outline-variant": "#474747",
+                        "surface-container-low": "#1b1b1b",
+                        "on-background": "#e2e2e2",
+                        "secondary": "#c7c6c6",
+                        "error": "#ffb4ab",
+                        "surface": "#131313",
+                        "on-secondary-container": "#e3e2e2",
+                        "tertiary-fixed-dim": "#474747",
+                        "surface-variant": "#353535",
+                        "on-tertiary-fixed": "#ffffff",
+                        "on-secondary": "#1a1c1c",
+                        "tertiary-fixed": "#5f5e5e",
+                        "on-secondary-fixed": "#1a1c1c",
+                        "on-tertiary": "#1b1c1c",
+                        "inverse-on-surface": "#303030",
+                        "primary": "#ffffff",
+                        "on-surface-variant": "#c6c6c6",
+                        "surface-dim": "#131313",
+                        "on-tertiary-container": "#000000",
+                        "background": "#131313",
+                        "inverse-surface": "#e2e2e2",
+                        "on-primary": "#1a1c1c",
+                        "surface-container-lowest": "#0e0e0e",
+                        "outline": "#919191",
+                        "primary-container": "#d4d4d4",
+                        "primary-fixed": "#5d5f5f",
+                        "on-primary-fixed": "#ffffff",
+                        "on-tertiary-fixed-variant": "#e4e2e1",
+                        "secondary-container": "#464747",
+                        "on-primary-container": "#000000",
+                        "surface-tint": "#c6c6c7",
+                        "error-container": "#93000a",
+                        "surface-container": "#1f1f1f",
+                        "on-error-container": "#ffdad6",
+                        "on-secondary-fixed-variant": "#3a3c3c",
+                        "on-surface": "#e2e2e2",
+                        "surface-container-high": "#2a2a2a",
+                        "on-error": "#690005",
+                        "tertiary": "#e4e2e1",
+                        "tertiary-container": "#919090"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0px",
+                        "lg": "0px",
+                        "xl": "0px",
+                        "full": "0px"
+                    },
+                    "fontFamily": {
+                        "headline": ["Space Grotesk"],
+                        "body": ["Space Grotesk"],
+                        "label": ["Space Grotesk"]
+                    }
+                },
+            },
+        }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        body {
+            background-color: #131313;
+            background-image: radial-gradient(#1f1f1f 0.5px, transparent 0.5px);
+            background-size: 24px 24px;
+        }
+        .grain-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 9999;
+            opacity: 0.02;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+        }
+        .flicker-on-click:active {
+            opacity: 0.5;
+        }
+    </style>
+</head>
+<body class="font-body text-on-background min-h-screen">
+<div class="grain-overlay"></div>
+<!-- Top Status Ribbon -->
+<header class="fixed top-0 w-full h-12 bg-black/95 backdrop-blur-md flex justify-between items-center px-6 z-50 border-b border-[#474747] font-headline uppercase text-[10px] tracking-widest">
+<div class="flex items-center gap-6">
+<span class="text-primary font-black text-xl tracking-widest">GINDEV</span>
+<div class="hidden md:flex gap-4 text-outline">
+<span>SESSION: 04:12:01</span>
+<span>LOCAL: 127.0.0.1:2712</span>
+<span>PROVIDER: UPLINK_ALPHA</span>
+</div>
+</div>
+<div class="flex items-center gap-4">
+<span class="material-symbols-outlined text-sm">terminal</span>
+<span class="material-symbols-outlined text-sm">settings_input_component</span>
+<span class="material-symbols-outlined text-sm">notifications</span>
+</div>
+</header>
+<!-- Side Navigation -->
+<nav class="fixed left-0 top-12 bottom-8 w-64 z-40 flex flex-col bg-[#131313] border-r border-[#474747] font-label uppercase text-[10px] tracking-wider">
+<div class="p-6 border-b border-[#474747]">
+<div class="text-lg font-bold text-primary mb-1">RESOURCE MATRIX</div>
+<div class="text-outline">V.2.0.4-STABLE</div>
+</div>
+<div class="flex flex-col flex-1 py-4">
+<a class="bg-primary text-on-primary font-bold px-4 py-3 flex items-center gap-3 flicker-on-click" href="#">
+<span class="material-symbols-outlined">grid_view</span>
+                DASHBOARD
+            </a>
+<a class="text-outline px-4 py-3 flex items-center gap-3 hover:bg-[#1f1f1f] transition-colors duration-50" href="#">
+<span class="material-symbols-outlined">lan</span>
+                PROVIDERS
+            </a>
+<a class="text-outline px-4 py-3 flex items-center gap-3 hover:bg-[#1f1f1f] transition-colors duration-50" href="#">
+<span class="material-symbols-outlined">terminal</span>
+                LOGS
+            </a>
+<a class="text-outline px-4 py-3 flex items-center gap-3 hover:bg-[#1f1f1f] transition-colors duration-50" href="#">
+<span class="material-symbols-outlined">settings</span>
+                SETTINGS
+            </a>
+</div>
+<div class="p-4 bg-surface-container-lowest border-t border-[#474747] flex items-center gap-3">
+<div class="w-8 h-8 bg-surface-bright flex items-center justify-center">
+<span class="material-symbols-outlined text-sm">person</span>
+</div>
+<div>
+<div class="text-[9px] font-bold">SYSTEM ROOT</div>
+<div class="text-[8px] text-outline">AUTH: LEVEL_0</div>
+</div>
+</div>
+</nav>
+<!-- Main Content Canvas -->
+<main class="ml-64 mt-12 mb-8 p-8 min-h-[calc(100vh-80px)]">
+<div class="max-w-7xl mx-auto">
+<!-- Page Header -->
+<div class="mb-10 flex justify-between items-end">
+<div>
+<h1 class="text-4xl md:text-6xl font-black tracking-tighter uppercase leading-none">CORE TELEMETRY</h1>
+<p class="text-outline text-xs mt-2 font-mono">NODE_INDEX: G-DEV-MAIN-001 // STATUS: OPERATIONAL</p>
+</div>
+<div class="hidden lg:block h-px flex-1 bg-outline-variant mx-12 mb-4 opacity-30"></div>
+<div class="text-right">
+<div class="text-[10px] text-outline uppercase tracking-[0.2em] mb-1">UPTIME</div>
+<div class="text-2xl font-bold tracking-widest">342:12:05:58</div>
+</div>
+</div>
+<!-- Dashboard Grid -->
+<div class="grid grid-cols-12 gap-6">
+<!-- Streak Component -->
+<div class="col-span-12 lg:col-span-4 bg-surface-container border border-outline-variant p-6 relative overflow-hidden">
+<div class="absolute top-0 left-0 w-1 h-full bg-primary"></div>
+<div class="flex justify-between items-start mb-8">
+<span class="text-[10px] font-bold tracking-[0.3em] uppercase text-outline">CODING STREAK</span>
+<span class="material-symbols-outlined text-sm opacity-50">bolt</span>
+</div>
+<div class="mt-4 mb-8 overflow-hidden">
+<div class="grid grid-cols-12 gap-1.5">
+<!-- Row 1 -->
+<div class="w-full aspect-square bg-primary/20"></div>
+<div class="w-full aspect-square bg-primary/40"></div>
+<div class="w-full aspect-square bg-primary/10"></div>
+<div class="w-full aspect-square bg-primary/80"></div>
+<div class="w-full aspect-square bg-primary/100"></div>
+<div class="w-full aspect-square bg-primary/60"></div>
+<div class="w-full aspect-square bg-primary/20"></div>
+<div class="w-full aspect-square bg-primary/40"></div>
+<div class="w-full aspect-square bg-primary/10"></div>
+<div class="w-full aspect-square bg-primary/90"></div>
+<div class="w-full aspect-square bg-primary/30"></div>
+<div class="w-full aspect-square bg-primary/50"></div>
+<!-- Row 2 -->
+<div class="w-full aspect-square bg-primary/60"></div>
+<div class="w-full aspect-square bg-primary/100"></div>
+<div class="w-full aspect-square bg-primary/20"></div>
+<div class="w-full aspect-square bg-primary/40"></div>
+<div class="w-full aspect-square bg-primary/80"></div>
+<div class="w-full aspect-square bg-primary/10"></div>
+<div class="w-full aspect-square bg-primary/30"></div>
+<div class="w-full aspect-square bg-primary/50"></div>
+<div class="w-full aspect-square bg-primary/100"></div>
+<div class="w-full aspect-square bg-primary/70"></div>
+<div class="w-full aspect-square bg-primary/20"></div>
+<div class="w-full aspect-square bg-primary/40"></div>
+<!-- Row 3 -->
+<div class="w-full aspect-square bg-primary/10"></div>
+<div class="w-full aspect-square bg-primary/20"></div>
+<div class="w-full aspect-square bg-primary/90"></div>
+<div class="w-full aspect-square bg-primary/100"></div>
+<div class="w-full aspect-square bg-primary/50"></div>
+<div class="w-full aspect-square bg-primary/30"></div>
+<div class="w-full aspect-square bg-primary/80"></div>
+<div class="w-full aspect-square bg-primary/60"></div>
+<div class="w-full aspect-square bg-primary/10"></div>
+<div class="w-full aspect-square bg-primary/40"></div>
+<div class="w-full aspect-square bg-primary/100"></div>
+<div class="w-full aspect-square bg-primary/20"></div>
+<!-- Row 4 -->
+<div class="w-full aspect-square bg-primary/40"></div>
+<div class="w-full aspect-square bg-primary/80"></div>
+<div class="w-full aspect-square bg-primary/10"></div>
+<div class="w-full aspect-square bg-primary/20"></div>
+<div class="w-full aspect-square bg-primary/60"></div>
+<div class="w-full aspect-square bg-primary/100"></div>
+<div class="w-full aspect-square bg-primary/30"></div>
+<div class="w-full aspect-square bg-primary/50"></div>
+<div class="w-full aspect-square bg-primary/90"></div>
+<div class="w-full aspect-square bg-primary/10"></div>
+<div class="w-full aspect-square bg-primary/20"></div>
+<div class="w-full aspect-square bg-primary/70"></div>
+</div>
+<div class="mt-4 flex justify-between items-center text-[10px] text-outline font-mono">
+<span>CURRENT STREAK: 128 DAYS</span>
+<div class="flex gap-1 items-center">
+<span>LESS</span>
+<div class="w-2 h-2 bg-primary/10"></div>
+<div class="w-2 h-2 bg-primary/40"></div>
+<div class="w-2 h-2 bg-primary/70"></div>
+<div class="w-2 h-2 bg-primary/100"></div>
+<span>MORE</span>
+</div>
+</div>
+</div>
+<div class="mt-8 flex gap-1">
+<div class="h-1 flex-1 bg-primary"></div>
+<div class="h-1 flex-1 bg-primary"></div>
+<div class="h-1 flex-1 bg-primary"></div>
+<div class="h-1 flex-1 bg-surface-bright"></div>
+<div class="h-1 flex-1 bg-surface-bright"></div>
+</div>
+<p class="text-[10px] mt-4 text-outline font-mono">GOAL: 150 DAYS (85% COMPLETE)</p>
+</div>
+<!-- Request Volume Graph -->
+<div class="col-span-12 lg:col-span-8 bg-surface-container border border-outline-variant flex flex-col">
+<div class="h-8 bg-surface-container-high flex items-center px-4 border-b border-outline-variant">
+<span class="text-[10px] font-bold uppercase tracking-widest">REQUEST VOLUME</span>
+<span class="ml-auto text-[10px] text-outline font-mono">REQ/SEC</span>
+</div>
+<div class="flex-1 p-6 flex flex-col justify-end min-h-[200px] relative">
+<div class="absolute inset-0 p-6 flex flex-col justify-between pointer-events-none opacity-10">
+<div class="h-px w-full bg-outline"></div>
+<div class="h-px w-full bg-outline"></div>
+<div class="h-px w-full bg-outline"></div>
+<div class="h-px w-full bg-outline"></div>
+</div>
+<svg class="w-full h-full" preserveaspectratio="none" viewbox="0 0 800 200">
+<polyline fill="none" points="0,180 50,160 100,170 150,140 200,150 250,110 300,130 350,90 400,120 450,100 500,140 550,120 600,110 650,80 700,90 750,50 800,60" stroke="#ffffff" stroke-width="2"></polyline>
+</svg>
+<div class="flex justify-between mt-4 text-[9px] text-outline uppercase font-mono">
+<span>00:00</span>
+<span>04:00</span>
+<span>08:00</span>
+<span>12:00</span>
+<span>16:00</span>
+<span>20:00</span>
+<span>CURRENT</span>
+</div>
+</div>
+</div>
+<!-- Average Latency -->
+<div class="col-span-12 lg:col-span-6 bg-surface-container border border-outline-variant flex flex-col">
+<div class="h-8 bg-surface-container-high flex items-center px-4 border-b border-outline-variant">
+<span class="text-[10px] font-bold uppercase tracking-widest">AVERAGE LATENCY</span>
+<div class="ml-auto flex items-center gap-2">
+<div class="w-2 h-2 bg-primary"></div>
+<span class="text-[10px] text-outline">AVG: 24ms</span>
+</div>
+</div>
+<div class="p-6">
+<div class="flex items-end gap-1 h-32">
+<div class="bg-outline-variant w-full h-[30%]"></div>
+<div class="bg-outline-variant w-full h-[40%]"></div>
+<div class="bg-outline-variant w-full h-[35%]"></div>
+<div class="bg-outline-variant w-full h-[55%]"></div>
+<div class="bg-outline-variant w-full h-[45%]"></div>
+<div class="bg-outline-variant w-full h-[60%]"></div>
+<div class="bg-primary w-full h-[85%]"></div>
+<div class="bg-outline-variant w-full h-[70%]"></div>
+<div class="bg-outline-variant w-full h-[65%]"></div>
+<div class="bg-outline-variant w-full h-[50%]"></div>
+<div class="bg-outline-variant w-full h-[40%]"></div>
+<div class="bg-outline-variant w-full h-[30%]"></div>
+</div>
+</div>
+</div>
+<!-- System Health Grid -->
+<div class="col-span-12 lg:col-span-3 bg-surface-container border border-outline-variant flex flex-col">
+<div class="h-8 bg-surface-container-high flex items-center px-4 border-b border-outline-variant text-[10px] font-bold uppercase tracking-widest">
+                        SYSTEM HEALTH
+                    </div>
+<div class="p-6 flex-1 flex flex-col justify-center items-center">
+<div class="grid grid-cols-6 gap-2">
+<div class="w-4 h-4 bg-primary shadow-[0_0_8px_rgba(255,255,255,0.3)]"></div>
+<div class="w-4 h-4 bg-primary"></div>
+<div class="w-4 h-4 bg-primary"></div>
+<div class="w-4 h-4 bg-primary"></div>
+<div class="w-4 h-4 bg-primary"></div>
+<div class="w-4 h-4 bg-primary"></div>
+<div class="w-4 h-4 bg-primary"></div>
+<div class="w-4 h-4 bg-primary"></div>
+<div class="w-4 h-4 bg-error animate-pulse shadow-[0_0_8px_rgba(255,180,171,0.5)]"></div>
+<div class="w-4 h-4 bg-primary"></div>
+<div class="w-4 h-4 bg-primary"></div>
+<div class="w-4 h-4 bg-primary"></div>
+<div class="w-4 h-4 bg-primary"></div>
+<div class="w-4 h-4 bg-primary"></div>
+<div class="w-4 h-4 bg-primary"></div>
+<div class="w-4 h-4 bg-primary"></div>
+<div class="w-4 h-4 bg-primary"></div>
+<div class="w-4 h-4 bg-surface-container-highest"></div>
+</div>
+<div class="mt-6 text-[10px] text-outline font-mono text-center">
+                            94.2% NODE EFFICIENCY
+                        </div>
+</div>
+</div>
+<!-- Recently Used Tools -->
+<div class="col-span-12 lg:col-span-3 bg-surface-container border border-outline-variant flex flex-col">
+<div class="h-8 bg-surface-container-high flex items-center px-4 border-b border-outline-variant text-[10px] font-bold uppercase tracking-widest">
+                        RECENT TOOLS
+                    </div>
+<div class="flex-1">
+<div class="p-4 border-b border-outline-variant hover:bg-surface-container-high cursor-pointer transition-colors duration-50">
+<div class="flex justify-between items-center">
+<span class="font-bold text-sm">Claude-CLI</span>
+<span class="text-[9px] bg-primary text-on-primary px-1">ACTIVE</span>
+</div>
+<div class="text-[10px] text-outline mt-1 font-mono">SESSION_ID: CLD-992</div>
+</div>
+<div class="p-4 border-b border-outline-variant hover:bg-surface-container-high cursor-pointer transition-colors duration-50">
+<div class="flex justify-between items-center">
+<span class="font-bold text-sm">Codex</span>
+<span class="text-[9px] text-outline border border-outline px-1">STBY</span>
+</div>
+<div class="text-[10px] text-outline mt-1 font-mono">LAST_RUN: 2H AGO</div>
+</div>
+<div class="p-4 flex items-center justify-center text-[10px] text-outline uppercase tracking-widest hover:text-primary cursor-pointer">
+                            VIEW_ALL_MATRIX
+                        </div>
+</div>
+</div>
+</div>
+<!-- Floating Decorative Element -->
+<div class="mt-12 p-8 border border-dashed border-outline-variant flex flex-col md:flex-row gap-12 opacity-80 items-start">
+<div class="w-full">
+<h3 class="text-xl font-bold uppercase tracking-widest mb-2">ACTIVE PROVIDER OVERRIDE</h3>
+<p class="text-sm text-outline max-w-xl"><div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4 mb-6">
+<!-- OpenAI - ACTIVE -->
+<div class="bg-primary p-4 border border-primary flex flex-col gap-1">
+<div class="flex justify-between items-start">
+<span class="text-on-primary text-[10px] font-bold tracking-widest uppercase">OPENAI</span>
+<span class="text-[9px] bg-on-primary text-primary px-1 font-bold">ACTIVE</span>
+</div>
+<div class="text-on-primary/60 text-[10px] font-mono mt-2">GPT-4O-ULTRA</div>
+<div class="text-on-primary/40 text-[8px] font-mono">LATENCY: 12ms</div>
+</div>
+<!-- Alibaba Cloud - STANDBY -->
+<div class="border border-outline-variant p-4 flex flex-col gap-1 hover:border-outline transition-colors">
+<div class="flex justify-between items-start">
+<span class="text-primary text-[10px] font-bold tracking-widest uppercase">ALIBABA CLOUD</span>
+<span class="text-[9px] border border-outline text-outline px-1 font-bold">STBY</span>
+</div>
+<div class="text-outline text-[10px] font-mono mt-2">QWEN-MAX-2.5</div>
+<div class="text-outline/60 text-[8px] font-mono">LATENCY: 45ms</div>
+</div>
+<!-- Tencent AI - STANDBY -->
+<div class="border border-outline-variant p-4 flex flex-col gap-1 hover:border-outline transition-colors">
+<div class="flex justify-between items-start">
+<span class="text-primary text-[10px] font-bold tracking-widest uppercase">TENCENT AI</span>
+<span class="text-[9px] border border-outline text-outline px-1 font-bold">STBY</span>
+</div>
+<div class="text-outline text-[10px] font-mono mt-2">HUNYUAN-PRO</div>
+<div class="text-outline/60 text-[8px] font-mono">LATENCY: 52ms</div>
+</div>
+</div></p>
+<button class="mt-4 px-6 py-2 bg-primary text-on-primary font-bold text-xs uppercase flicker-on-click">SWITCH ACTIVE PROVIDER</button>
+</div>
+</div>
+</div>
+</main>
+<!-- Footer Status Ribbon -->
+<footer class="fixed bottom-0 w-full h-8 bg-[#0e0e0e] border-t border-[#474747] px-6 flex items-center justify-between z-50 font-label uppercase text-[9px] tracking-tighter">
+<div class="flex gap-4">
+<span class="text-primary">CHECKSUM: 0x8F2A11</span>
+<span class="text-outline">SECURITY: ENCRYPTED</span>
+<span class="text-outline">PACKET_LOSS: 0.001%</span>
+</div>
+<div class="flex gap-4 items-center">
+<a class="text-outline hover:text-primary transition-colors" href="#">ENCRYPTION_LAYER_7</a>
+<span class="h-3 w-px bg-outline-variant"></span>
+<a class="text-outline hover:text-primary transition-colors" href="#">STDOUT_NULL</a>
+<div class="flex gap-1 ml-2">
+<div class="w-1.5 h-1.5 bg-primary"></div>
+<div class="w-1.5 h-1.5 bg-primary animate-pulse"></div>
+</div>
+</div>
+</footer>
+</body></html>

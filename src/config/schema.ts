@@ -1,7 +1,7 @@
-// Provider profile types
+// Provider types
 export type ProviderType = "openai-compatible" | "anthropic";
 
-export interface ProviderProfile {
+export interface ProviderConfig {
   name: string;
   type: ProviderType;
   baseUrl: string;
@@ -12,7 +12,7 @@ export interface ProviderProfile {
 // Main config types
 export interface Config {
   port: number;
-  activeProfile: string;
+  activeProvider: string;
   logging: boolean;
   host?: string;
   timeout?: number;
@@ -21,7 +21,7 @@ export interface Config {
 // Default config
 export const DEFAULT_CONFIG: Config = {
   port: 2712,
-  activeProfile: "",
+  activeProvider: "",
   logging: false,
   host: "localhost",
   timeout: 120000,

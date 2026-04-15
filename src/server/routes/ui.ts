@@ -2,19 +2,20 @@ import { Hono } from "hono";
 import { html } from "hono/html";
 import {
   loadConfig,
-  listProfiles,
-  getProfile,
-  setActiveProfile,
-  saveProfile,
+  listProviders,
+  getProvider,
+  setActiveProvider,
+  saveProvider,
 } from "../../config/index";
-import { ProviderProfile, ProviderType } from "../../config/schema";
+import { invalidateProviderCache } from "../../http-client/index";
+import { ProviderConfig, ProviderType } from "../../config/schema";
 
 const app = new Hono();
 
 // Web UI home page
 app.get("/", async (c) => {
   const config = await loadConfig();
-  const profiles = await listProfiles();
+  const providers = await listProviders();
 
   return c.html(html`
     <!DOCTYPE html>
@@ -106,8 +107,8 @@ app.get("/", async (c) => {
           </div>
           <div class="status-item">
             <div class="status-label">Active Profile</div>
-            <div class="status-value ${config.activeProfile ? 'active' : 'inactive'}">
-              ${config.activeProfile || 'None'}
+            <div class="status-value ${config.activeProvider ? 'active' : 'inactive'}">
+              ${config.activeProvider || 'None'}
             </div>
           </div>
         </div>
@@ -115,17 +116,17 @@ app.get("/", async (c) => {
 
       <div class="card">
         <h2>Providers</h2>
-        ${profiles.length === 0 ? html`<p>No providers configured. Add one below.</p>` : html`
+        ${providers.length === 0 ? html`<p>No providers configured. Add one below.</p>` : html`
           <table>
             <tr><th>Name</th><th>Type</th><th>Base URL</th><th>Active</th><th>Action</th></tr>
-            ${profiles.map(p => html`
+            ${providers.map(p => html`
               <tr>
                 <td><strong>${p.name}</strong></td>
                 <td>${p.type}</td>
                 <td><code>${p.baseUrl}</code></td>
-                <td>${p.name === config.activeProfile ? html`<span class="active">✓ Active</span>` : ''}</td>
+                <td>${p.name === config.activeProvider ? html`<span class="active">✓ Active</span>` : ''}</td>
                 <td>
-                  ${p.name !== config.activeProfile ? html`
+                  ${p.name !== config.activeProvider ? html`
                     <button class="btn btn-success" onclick="useProfile('${p.name}')">Use</button>
                   ` : ''}
                 </td>
@@ -161,7 +162,7 @@ app.get("/", async (c) => {
         </form>
       </div>
 
-      ${config.activeProfile ? html`
+      ${config.activeProvider ? html`
         <div class="card">
           <h2>Test API</h2>
           <div class="tabs">
@@ -214,7 +215,7 @@ app.get("/", async (c) => {
         }
 
         async function useProfile(name) {
-          await fetch('/ui/profile/' + name + '/use', { method: 'POST' });
+          await fetch('/ui/provider/' + name + '/use', { method: 'POST' });
           location.reload();
         }
 
@@ -290,17 +291,19 @@ app.get("/", async (c) => {
   `);
 });
 
-// Get profile JSON
-app.get("/profile/:name", async (c) => {
+// Get provider JSON
+app.get("/provider/:name", async (c) => {
   const name = c.req.param("name");
-  const profile = await getProfile(name);
-  return c.json(profile);
+  const provider = await getProvider(name);
+  return c.json(provider);
 });
 
-// Use profile
-app.post("/profile/:name/use", async (c) => {
+// Use provider
+app.post("/provider/:name/use", async (c) => {
   const name = c.req.param("name");
-  await setActiveProfile(name);
+  await setActiveProvider(name);
+  // Invalidate cache when provider changes
+  invalidateProviderCache();
   return c.redirect("/ui");
 });
 
@@ -312,19 +315,22 @@ app.post("/provider", async (c) => {
   const url = body.get("url") as string;
   const key = body.get("key") as string;
 
-  const profile: ProviderProfile = {
+  const provider: ProviderConfig = {
     name,
     type: type as ProviderType,
     baseUrl: url,
     apiKey: key,
   };
 
-  await saveProfile(profile);
+  await saveProvider(provider);
 
-  // If no active profile, set this as active
+  // Invalidate cache when provider changes
+  invalidateProviderCache();
+
+  // If no active provider, set this as active
   const config = await loadConfig();
-  if (!config.activeProfile) {
-    await setActiveProfile(name);
+  if (!config.activeProvider) {
+    await setActiveProvider(name);
   }
 
   return c.redirect("/ui");
